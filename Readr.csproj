@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Readr</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);node_modules\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="package.json;package-lock.json" />
+    <None Include="package.json" />
+  </ItemGroup>
+
+  <!-- Rebuilds Tailwind on every build once you've run `npm install`.
+       Without node_modules the prebuilt wwwroot/css/app.css is used as-is. -->
+  <Target Name="BuildTailwind" BeforeTargets="Build" Condition="Exists('node_modules')">
+    <Exec Command="npm run css:build" />
+  </Target>
+
+</Project>

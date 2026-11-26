@@ -1,0 +1,12 @@
+@((MarkupString)Svg)
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string Class { get; set; } = "size-5";
+    [Parameter] public bool Filled { get; set; }
+
+    private string Svg =>
+        $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"{(Filled ? "currentColor" : "none")}\" " +
+        $"stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" " +
+        $"class=\"shrink-0 {Class}\" aria-hidden=\"true\">{IconPaths.Get(Name)}</svg>";
+}

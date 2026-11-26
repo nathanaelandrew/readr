@@ -1,0 +1,124 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject LibraryService Library
+@inject UiState Ui
+@inject NavigationManager Nav
+
+<div class="min-h-dvh">
+
+    @* ---------- Desktop sidebar ---------- *@
+    <aside class="fixed inset-y-0 left-0 z-30 hidden w-[17rem] flex-col overflow-y-auto border-r border-sage-200 bg-white/55 px-5 py-7 backdrop-blur-xl lg:flex">
+        <a href="" class="px-2"><Logo /></a>
+
+        <button type="button" class="btn btn-primary mt-8 w-full py-3" @onclick="Ui.RequestAddBook">
+            <Icon Name="plus" Class="size-4.5" /> Plant a book
+        </button>
+
+        <nav class="mt-7 space-y-1">
+            <NavLink href="" Match="NavLinkMatch.All" class="nav-link" ActiveClass="nav-active">
+                <Icon Name="library" /> Library
+                <span class="ml-auto text-xs font-semibold text-muted/80">@Library.Books.Count</span>
+            </NavLink>
+            <NavLink href="garden" class="nav-link" ActiveClass="nav-active">
+                <Icon Name="sprout" /> Reading garden
+                <span class="ml-auto text-xs font-semibold text-peach-600">@Library.CountStage(GrowthStage.Bloom) ✿</span>
+            </NavLink>
+            <NavLink href="notes" class="nav-link" ActiveClass="nav-active">
+                <Icon Name="note" /> Margin notes
+                <span class="ml-auto text-xs font-semibold text-muted/80">@Library.AllNotes.Count()</span>
+            </NavLink>
+        </nav>
+
+        <div class="mt-8">
+            <p class="eyebrow px-3">Mood shelves</p>
+            <div class="mt-2 space-y-0.5">
+                @foreach (var m in Moods.All)
+                {
+                    <a href="@($"?mood={Uri.EscapeDataString(m.Name)}")"
+                       class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-sage-100 hover:text-ink">
+                        <span class="size-2.5 rounded-full @m.Dot"></span>
+                        @m.Name
+                        <span class="ml-auto text-xs">@Library.CountMood(m.Name)</span>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <div class="mt-auto pt-8">
+            <StreakCard />
+        </div>
+    </aside>
+
+    @* ---------- Mobile top bar ---------- *@
+    <header class="sticky top-0 z-30 flex items-center justify-between border-b border-sage-200/70 bg-sage-100/85 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xl lg:hidden">
+        <a href=""><Logo /></a>
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-sm font-semibold shadow-soft"
+              title="Reading streak">
+            <Icon Name="flame" Filled="Library.ReadToday" Class="@($"size-4 {(Library.ReadToday ? "text-peach-500" : "text-peach-300")}")" />
+            @Library.Streak
+            <span class="font-medium text-muted">days</span>
+        </span>
+    </header>
+
+    @* ---------- Page ---------- *@
+    <main class="lg:pl-[17rem]">
+        <div class="mx-auto max-w-6xl px-4 pt-6 pb-36 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
+            @Body
+        </div>
+    </main>
+
+    @* ---------- Mobile tab bar ---------- *@
+    <nav class="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Main">
+        <div class="mx-auto flex max-w-md items-center gap-3">
+            <div class="flex flex-1 items-center rounded-full border border-sage-200 bg-white/90 p-1.5 shadow-lift backdrop-blur-xl">
+                <NavLink href="" Match="NavLinkMatch.All" class="tab" ActiveClass="tab-active">
+                    <Icon Name="library" Class="size-5" /> Library
+                </NavLink>
+                <NavLink href="garden" class="tab" ActiveClass="tab-active">
+                    <Icon Name="sprout" Class="size-5" /> Garden
+                </NavLink>
+                <NavLink href="notes" class="tab" ActiveClass="tab-active">
+                    <Icon Name="note" Class="size-5" /> Notes
+                </NavLink>
+            </div>
+            <button type="button" aria-label="Plant a book" @onclick="Ui.RequestAddBook"
+                    class="grid size-[3.6rem] shrink-0 place-items-center rounded-full bg-sage-500 text-white shadow-lift transition hover:bg-sage-600 active:scale-95">
+                <Icon Name="plus" Class="size-6" />
+            </button>
+        </div>
+    </nav>
+</div>
+
+<BookFormModal Show="_adding" OnClose="() => _adding = false" OnSave="CreateBook" />
+<ToastHost />
+
+@code {
+    private bool _adding;
+
+    protected override void OnInitialized()
+    {
+        Library.Changed += Refresh;
+        Ui.AddBookRequested += OpenAdd;
+    }
+
+    private void OpenAdd()
+    {
+        _adding = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void CreateBook(BookFormResult form)
+    {
+        var book = Library.Create(form);
+        _adding = false;
+        Ui.ShowToast($"“{book.Title}” was planted as a seed");
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Library.Changed -= Refresh;
+        Ui.AddBookRequested -= OpenAdd;
+    }
+}

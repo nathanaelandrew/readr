@@ -1,0 +1,253 @@
+@page "/book/{Id:guid}"
+@implements IDisposable
+@inject LibraryService Library
+@inject UiState Ui
+@inject NavigationManager Nav
+
+@if (_book is null)
+{
+    <PageTitle>Not found · Readr</PageTitle>
+    <EmptyState IconName="sprout" Title="This book was uprooted" Message="It may have been removed from your library.">
+        <a href="" class="btn btn-primary">Back to library</a>
+    </EmptyState>
+}
+else
+{
+    var b = _book;
+    <PageTitle>@b.Title · Readr</PageTitle>
+
+    <a href="" class="inline-flex items-center gap-1 rounded-full py-1 pr-3 text-sm font-medium text-muted transition hover:text-ink">
+        <Icon Name="chevron-left" Class="size-4" /> Library
+    </a>
+
+    <div class="mt-5 grid gap-8 lg:grid-cols-[300px_1fr] lg:gap-12">
+
+        @* ---------- Left column ---------- *@
+        <aside class="space-y-5">
+            <div class="mx-auto w-44 sm:w-52 lg:w-full">
+                <BookCover Book="b" Class="shadow-[0_4px_10px_rgb(47_62_48/0.08),0_30px_50px_-24px_rgb(47_62_48/0.55)]" />
+            </div>
+
+            <div class="flex gap-2">
+                <a href="read/@b.Id" class="btn btn-primary flex-1 py-3">
+                    <Icon Name="book-open" Class="size-4.5" /> @ReadLabel
+                </a>
+                <button type="button" class="btn btn-ghost size-12 shrink-0 p-0" aria-label="Edit book" title="Edit" @onclick="() => _editing = true">
+                    <Icon Name="pencil" Class="size-4.5" />
+                </button>
+                <button type="button" class="btn btn-ghost size-12 shrink-0 p-0 text-peach-600 hover:border-peach-300 hover:bg-peach-50" aria-label="Delete book" title="Delete" @onclick="() => _confirmDelete = true">
+                    <Icon Name="trash" Class="size-4.5" />
+                </button>
+            </div>
+
+            @* plant + growth tracker *@
+            <div class="card overflow-hidden">
+                <div class="flex items-center gap-4 bg-linear-to-b from-sage-50 to-white p-5">
+                    <Plant Stage="b.Stage" Rating="b.Rating" Animate="true" Class="h-24 w-20 shrink-0" />
+                    <div class="min-w-0">
+                        <p class="eyebrow">In your garden</p>
+                        <p class="mt-1 font-serif text-2xl font-medium">@StageInfo.Label(b.Stage)</p>
+                        <p class="mt-1 text-xs leading-relaxed text-muted">@StageInfo.Hint(b.Stage)</p>
+                    </div>
+                </div>
+                <ol class="flex items-start justify-between gap-1 border-t border-sage-200 px-5 py-4">
+                    @foreach (var stage in StageInfo.All)
+                    {
+                        var reached = stage <= b.Stage;
+                        var isCurrent = stage == b.Stage;
+                        <li class="flex flex-1 flex-col items-center gap-1.5 text-center">
+                            <span class="grid size-7 place-items-center rounded-full text-[11px] font-bold transition
+                                         @(isCurrent ? (stage == GrowthStage.Bloom ? "bg-peach-500 text-white ring-4 ring-peach-100" : "bg-sage-500 text-white ring-4 ring-sage-100")
+                                                     : reached ? "bg-sage-200 text-sage-700" : "bg-sage-50 text-muted/60 ring-1 ring-sage-200")">
+                                @if (reached && !isCurrent)
+                                {
+                                    <Icon Name="check" Class="size-3.5" />
+                                }
+                                else
+                                {
+                                    @((int)stage + 1)
+                                }
+                            </span>
+                            <span class="text-[11px] font-medium @(isCurrent ? "text-ink" : "text-muted")">@StageInfo.Label(stage)</span>
+                        </li>
+                    }
+                </ol>
+            </div>
+        </aside>
+
+        @* ---------- Right column ---------- *@
+        <section class="min-w-0 space-y-6">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full px-3 py-1 text-xs font-semibold @StageInfo.Pill(b.Stage)">@b.Status</span>
+                    <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-muted ring-1 ring-sage-200">@b.Format.ToString().ToUpperInvariant()</span>
+                </div>
+                <h1 class="mt-3 font-serif text-[2.1rem] leading-[1.1] font-medium tracking-tight text-balance sm:text-5xl">@b.Title</h1>
+                @if (!string.IsNullOrWhiteSpace(b.Author))
+                {
+                    <p class="mt-2 text-lg text-muted">by <span class="text-ink">@b.Author</span></p>
+                }
+                @if (LinkHost(b.Link) is { } host)
+                {
+                    <a href="@b.Link" target="_blank" rel="noopener noreferrer"
+                       class="mt-4 inline-flex items-center gap-2 rounded-full border border-sage-200 bg-white py-1.5 pr-3.5 pl-2 text-sm font-medium text-ink shadow-soft transition hover:border-sage-300">
+                        <span class="grid size-6 place-items-center rounded-full bg-sage-100 text-sage-700"><Icon Name="link" Class="size-3.5" /></span>
+                        @host
+                        <Icon Name="external" Class="size-3.5 text-muted" />
+                    </a>
+                }
+            </div>
+
+            @* stats *@
+            <div class="card grid divide-y divide-sage-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                <div class="p-5">
+                    <p class="eyebrow">Your rating</p>
+                    <div class="mt-2.5"><StarRating Value="b.Rating" ValueChanged="SetRating" Size="lg" /></div>
+                    <p class="mt-1.5 text-xs text-muted">@(b.Rating == 0 ? "Tap a star to rate" : RatingWords[b.Rating])</p>
+                </div>
+                <div class="p-5">
+                    <p class="eyebrow">Progress</p>
+                    <p class="mt-2 font-serif text-3xl font-medium">@b.ProgressPercent<span class="text-lg text-muted">%</span></p>
+                    <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-sage-100">
+                        <div class="h-full rounded-full bg-sage-500" style="width:@(b.ProgressPercent)%"></div>
+                    </div>
+                    <p class="mt-1.5 text-xs text-muted">Page @b.CurrentPage of @b.TotalPages</p>
+                </div>
+                <div class="p-5">
+                    <p class="eyebrow">File</p>
+                    <p class="mt-2.5 flex items-center gap-2 text-sm font-medium">
+                        <Icon Name="file" Class="size-4 text-muted" />
+                        <span class="truncate" title="@b.FileName">@b.FileName</span>
+                    </p>
+                    <p class="mt-1.5 text-xs text-muted">@SizeText(b.FileSize) · added @b.AddedAt.ToString("MMM d, yyyy")</p>
+                    @if (b.LastReadAt is { } last)
+                    {
+                        <p class="mt-0.5 text-xs text-muted">Last read @Relative(last)</p>
+                    }
+                </div>
+            </div>
+
+            @* mood shelves *@
+            <div class="card p-5">
+                <div class="flex items-center justify-between">
+                    <p class="eyebrow">Mood shelves</p>
+                    <p class="text-xs text-muted">Tap to tag</p>
+                </div>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    @foreach (var mood in Moods.All)
+                    {
+                        var m = mood;
+                        <MoodChip Mood="m" Selected="b.Moods.Contains(m.Name)" OnClick="() => Library.ToggleMood(b, m.Name)" />
+                    }
+                </div>
+            </div>
+
+            @* margin notes *@
+            <div>
+                <div class="flex items-end justify-between">
+                    <div>
+                        <h2 class="font-serif text-2xl font-medium">Margin notes</h2>
+                        <p class="mt-0.5 text-sm text-muted">Favorite lines and your own thoughts.</p>
+                    </div>
+                    <span class="text-sm font-semibold text-muted">@b.Notes.Count</span>
+                </div>
+
+                <div class="mt-4">
+                    <NoteComposer Book="b" CurrentPage="@(b.CurrentPage > 0 ? (int?)b.CurrentPage : null)" />
+                </div>
+
+                @if (b.Notes.Count > 0)
+                {
+                    <div class="mt-6 columns-1 gap-4 sm:columns-2 [&>*]:mb-4">
+                        @foreach (var note in b.Notes)
+                        {
+                            var n = note;
+                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="mt-6 rounded-3xl border border-dashed border-sage-300 px-6 py-8 text-center text-sm text-muted">
+                        No notes yet. Your first quote or thought will appear here.
+                    </p>
+                }
+            </div>
+        </section>
+    </div>
+
+    <BookFormModal Show="_editing" Editing="b" OnClose="() => _editing = false" OnSave="SaveEdit" />
+
+    <ConfirmDialog Show="_confirmDelete"
+                   Title="Remove this book?"
+                   Message="@($"“{b.Title}” will be removed from your library, along with its plant and {b.Notes.Count} margin note{(b.Notes.Count == 1 ? "" : "s")}. This can't be undone.")"
+                   ConfirmText="Remove book"
+                   OnCancel="() => _confirmDelete = false"
+                   OnConfirm="Delete" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Book? _book;
+    private bool _editing, _confirmDelete;
+
+    private static readonly string[] RatingWords = { "", "Not for me", "It was okay", "Liked it", "Really liked it", "Loved it" };
+
+    protected override void OnParametersSet() => _book = Library.Get(Id);
+
+    private string ReadLabel => _book?.Stage switch
+    {
+        GrowthStage.Seed => "Start reading",
+        GrowthStage.Bloom => "Read again",
+        _ => "Continue"
+    };
+
+    private void SetRating(int stars)
+    {
+        if (_book is null) return;
+        Library.Rate(_book, stars);
+        if (stars > 0 && _book.Stage == GrowthStage.Bloom)
+            Ui.ShowToast(stars == 5 ? "A full bloom! ✿" : "Your bloom opened a little more", "star");
+    }
+
+    private void SaveEdit(BookFormResult form)
+    {
+        if (_book is null) return;
+        Library.Update(_book, form);
+        _editing = false;
+        Ui.ShowToast("Changes saved", "check");
+    }
+
+    private void Delete()
+    {
+        if (_book is null) return;
+        var title = _book.Title;
+        _confirmDelete = false;
+        Library.Delete(_book.Id);
+        Ui.ShowToast($"“{title}” was removed", "trash");
+        Nav.NavigateTo(Nav.BaseUri);
+    }
+
+    private static string? LinkHost(string? link) =>
+        Uri.TryCreate(link, UriKind.Absolute, out var uri) ? uri.Host.Replace("www.", "") : null;
+
+    private static string SizeText(long bytes) =>
+        bytes >= 1_048_576 ? $"{bytes / 1_048_576.0:0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+
+    private static string Relative(DateTime when)
+    {
+        var days = (DateTime.Today - when.Date).Days;
+        return days switch
+        {
+            0 => "today",
+            1 => "yesterday",
+            < 30 => $"{days} days ago",
+            _ => when.ToString("MMM d")
+        };
+    }
+
+    protected override void OnInitialized() => Library.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Library.Changed -= Refresh;
+}

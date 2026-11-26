@@ -1,0 +1,18 @@
+<div class="flex flex-col items-center rounded-3xl border border-dashed border-sage-300 bg-white/50 px-6 py-14 text-center">
+    <span class="grid size-14 place-items-center rounded-2xl bg-sage-100 text-sage-600">
+        <Icon Name="@IconName" Class="size-7" />
+    </span>
+    <h2 class="mt-4 font-serif text-xl font-medium">@Title</h2>
+    <p class="mt-1.5 max-w-sm text-sm text-muted">@Message</p>
+    @if (ChildContent is not null)
+    {
+        <div class="mt-5">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string IconName { get; set; } = "sprout";
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,50 @@
+@* Bottom sheet on phones, centered dialog on larger screens. *@
+@if (Show)
+{
+    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true">
+        <div class="absolute inset-0 animate-fade-in bg-ink/30 backdrop-blur-[3px]" @onclick="Close"></div>
+
+        <div class="relative flex max-h-[92dvh] w-full @MaxWidth animate-sheet-up flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl shadow-ink/20 sm:rounded-[28px]">
+            <div class="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-sage-200 sm:hidden"></div>
+
+            @if (Title is not null)
+            {
+                <div class="flex shrink-0 items-start gap-4 px-6 pt-4 sm:px-7 sm:pt-7">
+                    <div class="min-w-0 flex-1">
+                        <h2 class="font-serif text-2xl font-medium tracking-tight">@Title</h2>
+                        @if (Subtitle is not null)
+                        {
+                            <p class="mt-1 text-sm text-muted">@Subtitle</p>
+                        }
+                    </div>
+                    <button type="button" class="icon-btn -mt-1 -mr-2" aria-label="Close" @onclick="Close">
+                        <Icon Name="x" />
+                    </button>
+                </div>
+            }
+
+            <div class="overflow-y-auto px-6 py-5 sm:px-7 sm:py-6">
+                @ChildContent
+            </div>
+
+            @if (Footer is not null)
+            {
+                <div class="flex shrink-0 flex-col-reverse gap-2 border-t border-sage-200 bg-sage-50 px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-7">
+                    @Footer
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string MaxWidth { get; set; } = "sm:max-w-lg";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    private Task Close() => OnClose.InvokeAsync();
+}

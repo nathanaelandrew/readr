@@ -1,0 +1,64 @@
+@{
+    var isQuote = Note.Kind == NoteKind.Quote;
+}
+<figure class="group relative animate-rise break-inside-avoid rounded-3xl border p-5 pt-6 shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-lift
+               @(isQuote ? "border-sage-200 bg-white" : "border-sage-200 bg-[#F4F7F0]")">
+
+    @* a little strip of washi tape *@
+    <span class="absolute -top-2 left-1/2 h-4 w-14 -translate-x-1/2 rounded-sm @(isQuote ? "-rotate-3 bg-peach-300/45" : "rotate-2 bg-sage-300/50")"></span>
+
+    <div class="flex items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] uppercase @(isQuote ? "text-peach-600" : "text-sage-700")">
+            <Icon Name="@(isQuote ? "quote" : "bulb")" Class="size-3.5" />
+            @(isQuote ? "Quote" : "Thought")
+        </span>
+        @if (OnDelete.HasDelegate)
+        {
+            <button type="button" class="icon-btn -my-2 -mr-2 size-8 transition sm:opacity-0 sm:group-hover:opacity-100 hover:text-peach-600" aria-label="Delete note" @onclick="OnDelete">
+                <Icon Name="x" Class="size-4" />
+            </button>
+        }
+    </div>
+
+    <blockquote class="mt-3 @(isQuote ? "font-serif text-[17px] leading-relaxed italic" : "text-[15px] leading-relaxed")">
+        @if (isQuote)
+        {
+            <span><span class="mr-0.5 font-serif text-2xl leading-none text-peach-500 not-italic">“</span>@Note.Text<span class="ml-0.5 font-serif text-2xl leading-none text-peach-500 not-italic">”</span></span>
+        }
+        else
+        {
+            @Note.Text
+        }
+    </blockquote>
+
+    <figcaption class="mt-4 flex items-center gap-3 border-t border-sage-200/70 pt-3 text-xs text-muted">
+        @if (Book is not null)
+        {
+            <a href="book/@Book.Id" class="flex min-w-0 flex-1 items-center gap-2.5 transition hover:text-ink">
+                <span class="w-7 shrink-0"><BookCover Book="Book" Class="rounded-[0.3rem]" /></span>
+                <span class="min-w-0">
+                    <span class="block truncate font-medium text-ink">@Book.Title</span>
+                    <span class="block truncate">@Book.Author</span>
+                </span>
+            </a>
+        }
+        else
+        {
+            <span class="flex-1"></span>
+        }
+        <span class="shrink-0 text-right">
+            @if (Note.Page is not null)
+            {
+                <span>p. @Note.Page · </span>
+            }
+            @Note.CreatedAt.ToString("MMM d")
+        </span>
+    </figcaption>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public MarginNote Note { get; set; } = default!;
+    /// <summary>Show which book the note belongs to (used on the Notes page).</summary>
+    [Parameter] public Book? Book { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+}

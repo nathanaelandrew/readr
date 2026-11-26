@@ -1,0 +1,56 @@
+@{
+    var p = Palette(Book.Title);
+}
+<div class="relative aspect-[2/3] w-full overflow-hidden rounded-[0.55rem] bg-sage-200 @Class" style="container-type: inline-size;">
+    @if (!string.IsNullOrWhiteSpace(Book.CoverUrl))
+    {
+        <img src="@Book.CoverUrl" alt="Cover of @Book.Title" class="absolute inset-0 size-full object-cover" loading="lazy" />
+    }
+    else
+    {
+        <div class="absolute inset-0" style="background:@p.Bg; color:@p.Fg;">
+            <div class="absolute -top-[14%] -right-[22%] size-[78%] rounded-full opacity-55" style="background:@p.Accent;"></div>
+            <div class="absolute bottom-[20%] -left-[14%] size-[38%] rounded-full opacity-35" style="background:@p.Accent;"></div>
+            <div class="relative flex h-full flex-col justify-between p-[11%]">
+                <span class="mt-[4%] h-px w-[26%] bg-current opacity-50"></span>
+                <div>
+                    <p class="line-clamp-4 font-serif text-[12.5cqw] leading-[1.06] font-medium tracking-[-0.01em]">@(string.IsNullOrWhiteSpace(Book.Title) ? "Untitled" : Book.Title)</p>
+                    @if (!string.IsNullOrWhiteSpace(Book.Author))
+                    {
+                        <p class="mt-[7%] line-clamp-1 text-[5.6cqw] font-semibold tracking-[0.14em] uppercase opacity-75">@Book.Author</p>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+    @* spine + gloss *@
+    <div class="pointer-events-none absolute inset-y-0 left-0 w-[7%] bg-linear-to-r from-black/20 via-white/10 to-transparent"></div>
+    <div class="pointer-events-none absolute inset-0 bg-linear-to-br from-white/15 via-transparent to-black/5"></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Book Book { get; set; } = default!;
+    [Parameter] public string Class { get; set; } = "";
+
+    private record CoverPalette(string Bg, string Fg, string Accent);
+
+    private static readonly CoverPalette[] Palettes =
+    {
+        new("#7A9E7E", "#F4F7F1", "#A9C3AA"), // sage
+        new("#D98F6B", "#FFF6F0", "#EDB394"), // peach
+        new("#F1E8D8", "#2F3E30", "#DDCBA9"), // cream
+        new("#8FA3B5", "#F5F8FB", "#B7C6D3"), // dusty blue
+        new("#4F6C52", "#EEF2EA", "#6E8F71"), // forest
+        new("#C9A85C", "#2F3E30", "#E2CB91"), // ochre
+        new("#D7A3A0", "#3A2A2A", "#EBC6C3"), // rose
+        new("#A99BC4", "#F7F5FB", "#C7BDDB"), // lavender
+    };
+
+    // Deterministic, so a book keeps the same generated cover across reloads.
+    private static CoverPalette Palette(string title)
+    {
+        var hash = 0;
+        foreach (var c in title ?? "") hash = (hash * 31 + c) & 0x7fffffff;
+        return Palettes[hash % Palettes.Length];
+    }
+}

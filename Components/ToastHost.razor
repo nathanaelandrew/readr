@@ -1,0 +1,20 @@
+@implements IDisposable
+@inject UiState Ui
+
+@if (Ui.Toast is not null)
+{
+    <div class="pointer-events-none fixed inset-x-0 bottom-28 z-[60] flex justify-center px-4 lg:bottom-8" role="status" aria-live="polite">
+        <div class="flex max-w-md animate-pop items-center gap-3 rounded-full bg-ink py-2.5 pr-5 pl-2.5 text-sm font-medium text-white shadow-lift">
+            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-white/12 text-sage-300">
+                <Icon Name="@Ui.ToastIcon" Class="size-4.5" />
+            </span>
+            <span>@Ui.Toast</span>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Ui.ToastChanged += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Ui.ToastChanged -= Refresh;
+}

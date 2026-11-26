@@ -1,0 +1,52 @@
+<div class="inline-flex items-center @(Size == "lg" ? "gap-1" : "gap-0.5")"
+     role="radiogroup" aria-label="Rating"
+     @onmouseleave="() => _hover = 0">
+    @for (var i = 1; i <= 5; i++)
+    {
+        var star = i;
+        var on = star <= Shown;
+        <button type="button"
+                role="radio"
+                aria-checked="@(star == Value ? "true" : "false")"
+                aria-label="@($"{star} star{(star > 1 ? "s" : "")}")"
+                disabled="@ReadOnly"
+                class="rounded-md p-px transition duration-150 @(ReadOnly ? "" : "hover:scale-115 active:scale-90")"
+                @onclick="() => Set(star)"
+                @onclick:stopPropagation="true"
+                @onmouseenter="() => Hover(star)">
+            <Icon Name="star" Filled="on" Class="@($"{StarSize} {(on ? "text-peach-500" : "text-sage-300")}")" />
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    /// <summary>"sm", "md" or "lg".</summary>
+    [Parameter] public string Size { get; set; } = "md";
+
+    private int _hover;
+    private int Shown => _hover > 0 ? _hover : Value;
+
+    private string StarSize => Size switch
+    {
+        "sm" => "size-3.5",
+        "lg" => "size-7",
+        _ => "size-4.5"
+    };
+
+    private void Hover(int star)
+    {
+        if (!ReadOnly) _hover = star;
+    }
+
+    private async Task Set(int star)
+    {
+        if (ReadOnly) return;
+        var next = star == Value ? 0 : star; // tap the same star again to clear
+        Value = next;
+        _hover = 0;
+        await ValueChanged.InvokeAsync(next);
+    }
+}

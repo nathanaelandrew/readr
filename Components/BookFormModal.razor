@@ -1,0 +1,261 @@
+@using System.Globalization
+@* Create (upload a PDF/EPUB) and Update (edit details / replace file) share this sheet. *@
+
+<Modal Show="Show" OnClose="OnClose" MaxWidth="sm:max-w-2xl"
+       Title="@(IsEdit ? "Edit book" : "Plant a new book")"
+       Subtitle="@(IsEdit ? "Update the details or swap in a new file." : "Upload a PDF or EPUB. It starts as a seed in your garden.")">
+    <ChildContent>
+        <div class="grid gap-6 sm:grid-cols-[150px_1fr] sm:gap-7">
+            @* live cover preview *@
+            <div class="mx-auto w-28 sm:w-full">
+                <BookCover Book="Preview" Class="shadow-lift" />
+                <p class="mt-2.5 text-center text-[11px] text-muted">
+                    @(IsEdit && !string.IsNullOrWhiteSpace(Editing?.CoverUrl) ? "Cover from file" : "Cover preview")
+                </p>
+            </div>
+
+            <div class="space-y-4">
+                @* drop zone *@
+                <div class="relative rounded-2xl border-2 border-dashed transition duration-200
+                            @(_dragging ? "border-sage-500 bg-sage-50" : (_fileName == null ? "border-sage-200 hover:border-sage-400 hover:bg-sage-50" : "border-sage-300 bg-sage-50"))"
+                     @ondragenter="() => _dragging = true"
+                     @ondragleave="() => _dragging = false"
+                     @ondrop="() => _dragging = false">
+
+                    <InputFile OnChange="OnFileChosen" accept=".pdf,.epub,application/pdf,application/epub+zip"
+                               class="absolute inset-0 z-10 size-full cursor-pointer opacity-0" aria-label="Choose a PDF or EPUB file" />
+
+                    @if (_fileName is null)
+                    {
+                        <div class="flex flex-col items-center gap-2 px-4 py-7 text-center">
+                            <span class="grid size-11 place-items-center rounded-2xl bg-white text-sage-600 shadow-soft">
+                                <Icon Name="upload" Class="size-5" />
+                            </span>
+                            <p class="text-sm font-semibold">@(IsEdit ? "Drop a new file to replace it" : "Drop your PDF or EPUB here")</p>
+                            <p class="text-xs text-muted">or <span class="font-semibold text-sage-600 underline decoration-sage-300 underline-offset-2">browse files</span> · up to 50 MB</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="flex items-center gap-3 px-4 py-3.5">
+                            <span class="grid size-11 shrink-0 place-items-center rounded-xl text-[10px] font-bold tracking-wider text-white @(_format == BookFormat.Pdf ? "bg-peach-500" : "bg-sage-500")">
+                                @_format.ToString().ToUpperInvariant()
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-semibold">@_fileName</p>
+                                <p class="text-xs text-muted">@FormatSize(_fileSize) @(_isNewFile ? "· ready to upload" : "· current file")</p>
+                            </div>
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-sage-700 ring-1 ring-sage-200">
+                                <Icon Name="refresh" Class="size-3.5" /> Replace
+                            </span>
+                        </div>
+                    }
+                </div>
+
+                <div>
+                    <label class="label flex items-center justify-between" for="book-title">
+                        Title
+                        @if (_autoFilled)
+                        {
+                            <span class="inline-flex items-center gap-1 rounded-full bg-peach-50 px-2 py-0.5 text-[10px] tracking-normal text-peach-600 normal-case">
+                                <Icon Name="sparkles" Class="size-3" /> Auto-filled from file
+                            </span>
+                        }
+                    </label>
+                    <input id="book-title" class="input" placeholder="e.g. Pride and Prejudice" @bind="_title" @bind:event="oninput" @bind:after="() => _autoFilled = false" />
+                </div>
+
+                <div>
+                    <label class="label" for="book-author">Author</label>
+                    <input id="book-author" class="input" placeholder="e.g. Jane Austen" @bind="_author" @bind:event="oninput" />
+                </div>
+
+                <div>
+                    <label class="label" for="book-link">Link <span class="tracking-normal text-muted/70 normal-case">(optional)</span></label>
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted"><Icon Name="link" Class="size-4" /></span>
+                        <input id="book-link" class="input pl-11" type="url" inputmode="url" placeholder="Goodreads, Google Books or a store page" @bind="_link" @bind:event="oninput" />
+                    </div>
+                </div>
+
+                <div>
+                    <span class="label">Mood shelves</span>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach (var mood in Moods.All)
+                        {
+                            var m = mood;
+                            <MoodChip Mood="m" Selected="_moods.Contains(m.Name)" OnClick="() => ToggleMood(m.Name)" />
+                        }
+                    </div>
+                </div>
+
+                @if (_error is not null)
+                {
+                    <p class="flex items-center gap-2 rounded-2xl bg-peach-50 px-4 py-3 text-sm font-medium text-peach-600">
+                        <Icon Name="info" Class="size-4" /> @_error
+                    </p>
+                }
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-ghost" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-primary" @onclick="Save">
+            <Icon Name="@(IsEdit ? "check" : "sprout")" Class="size-4.5" />
+            @(IsEdit ? "Save changes" : "Plant book")
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    /// <summary>The book being edited. Leave null to create a new one.</summary>
+    [Parameter] public Book? Editing { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<BookFormResult> OnSave { get; set; }
+
+    private bool IsEdit => Editing is not null;
+
+    private string _title = "", _author = "", _link = "";
+    private HashSet<string> _moods = new();
+    private string? _fileName;
+    private long _fileSize;
+    private BookFormat _format;
+    private bool _isNewFile, _autoFilled, _dragging;
+    private string? _error;
+    private bool _wasShown;
+
+    // TODO (functionality phase): keep the IBrowserFile and upload it to storage on save.
+    private IBrowserFile? _file;
+
+    private Book Preview => new()
+    {
+        Title = _title,
+        Author = _author,
+        CoverUrl = _isNewFile ? null : Editing?.CoverUrl
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (Show && !_wasShown) Reset();
+        _wasShown = Show;
+    }
+
+    private void Reset()
+    {
+        _title = Editing?.Title ?? "";
+        _author = Editing?.Author ?? "";
+        _link = Editing?.Link ?? "";
+        _moods = new HashSet<string>(Editing?.Moods ?? new List<string>());
+        _fileName = Editing?.FileName;
+        _fileSize = Editing?.FileSize ?? 0;
+        _format = Editing?.Format ?? BookFormat.Pdf;
+        _file = null;
+        _isNewFile = _autoFilled = _dragging = false;
+        _error = null;
+    }
+
+    private void OnFileChosen(InputFileChangeEventArgs e)
+    {
+        _dragging = false;
+        _error = null;
+        var file = e.File;
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+
+        if (ext is not (".pdf" or ".epub"))
+        {
+            _error = "Readr only reads PDF and EPUB files.";
+            return;
+        }
+        if (file.Size > 50 * 1024 * 1024)
+        {
+            _error = "That file is over 50 MB.";
+            return;
+        }
+
+        _file = file;
+        _fileName = file.Name;
+        _fileSize = file.Size;
+        _format = ext == ".pdf" ? BookFormat.Pdf : BookFormat.Epub;
+        _isNewFile = true;
+
+        // Auto-fill from the file name for now ("Title - Author.epub").
+        // Later: read EPUB metadata / PDF info + cover image.
+        if (!IsEdit || string.IsNullOrWhiteSpace(_title))
+        {
+            var (title, author) = GuessFromFileName(file.Name);
+            _title = title;
+            if (string.IsNullOrWhiteSpace(_author)) _author = author;
+            _autoFilled = true;
+        }
+    }
+
+    private void ToggleMood(string mood)
+    {
+        if (!_moods.Remove(mood)) _moods.Add(mood);
+    }
+
+    private async Task Save()
+    {
+        _error = null;
+
+        if (!IsEdit && _fileName is null) { _error = "Choose a PDF or EPUB file to plant."; return; }
+        if (string.IsNullOrWhiteSpace(_title)) { _error = "Give your book a title."; return; }
+
+        string? link = null;
+        if (!string.IsNullOrWhiteSpace(_link))
+        {
+            var candidate = _link.Trim();
+            if (!candidate.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                candidate = "https://" + candidate;
+
+            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri) || !uri.Host.Contains('.'))
+            {
+                _error = "That link doesn't look quite right.";
+                return;
+            }
+            link = uri.ToString();
+        }
+
+        await OnSave.InvokeAsync(new BookFormResult(
+            _title.Trim(),
+            _author.Trim(),
+            link,
+            _moods.ToList(),
+            _isNewFile ? _fileName : null,
+            _fileSize,
+            _format));
+    }
+
+    private static (string Title, string Author) GuessFromFileName(string fileName)
+    {
+        var name = Path.GetFileNameWithoutExtension(fileName).Replace('_', ' ').Replace('-', ' ').Trim();
+        name = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+        var author = "";
+        var original = Path.GetFileNameWithoutExtension(fileName);
+        foreach (var separator in new[] { " - ", " by ", " — " })
+        {
+            var idx = original.IndexOf(separator, StringComparison.OrdinalIgnoreCase);
+            if (idx > 0)
+            {
+                name = original[..idx].Replace('_', ' ').Trim();
+                author = original[(idx + separator.Length)..].Replace('_', ' ').Trim();
+                break;
+            }
+        }
+
+        var isSingleCase = name == name.ToLowerInvariant() || name == name.ToUpperInvariant();
+        if (isSingleCase) name = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.ToLowerInvariant());
+
+        return (name, author);
+    }
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1_048_576 => $"{bytes / 1_048_576.0:0.#} MB",
+        >= 1024 => $"{bytes / 1024.0:0} KB",
+        _ => $"{bytes} B"
+    };
+}

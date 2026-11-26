@@ -1,0 +1,19 @@
+<button type="button"
+        @onclick="OnClick"
+        aria-pressed="@(Selected ? "true" : "false")"
+        class="inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition duration-200
+               @(Selected ? $"{Mood.Soft} {Mood.Text} border-transparent shadow-sm" : "border-sage-200 bg-white text-muted hover:border-sage-300 hover:text-ink")">
+    <span class="size-2 rounded-full @Mood.Dot"></span>
+    @Mood.Name
+    @if (Count is not null)
+    {
+        <span class="text-xs opacity-70">@Count</span>
+    }
+</button>
+
+@code {
+    [Parameter, EditorRequired] public Mood Mood { get; set; } = default!;
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}

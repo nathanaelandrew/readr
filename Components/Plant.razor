@@ -1,0 +1,121 @@
+@using System.Globalization
+@* A book's plant in the reading garden. Stage comes from reading progress;
+   once it blooms, the star rating decides how full the flower is. *@
+<svg viewBox="0 0 120 140" class="@Class" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="@($"{StageInfo.Label(Stage)} plant")">
+
+    <ellipse cx="60" cy="127" rx="42" ry="4.5" fill="#2F3E30" opacity="0.07" />
+
+    <g class="@(Animate && Stage != GrowthStage.Seed ? "plant-sway" : "")">
+        @if (Stage == GrowthStage.Sprout)
+        {
+            <path d="M60 120 C60 112 60.6 106 60 99" fill="none" stroke="@StemColor" stroke-width="2.6" stroke-linecap="round" />
+            @Leaf(60, 104, -1, 15, LeafDark)
+            @Leaf(60, 100, 1, 17, LeafLight)
+        }
+        else if (Stage == GrowthStage.Growing)
+        {
+            <path d="M60 120 C61 100 58 80 60 60" fill="none" stroke="@StemColor" stroke-width="2.8" stroke-linecap="round" />
+            @Leaf(60.6, 108, -1, 18, LeafDark)
+            @Leaf(60.3, 97, 1, 20, LeafLight)
+            @Leaf(59.4, 85, -1, 16, LeafLight)
+            @Leaf(59.6, 74, 1, 14, LeafDark)
+            @Leaf(60, 62, -1, 6, StemColor)
+            @Leaf(60, 62, 1, 6, StemColor)
+            <path d="M60 45 C66.5 50 66.5 58 60 61 C53.5 58 53.5 50 60 45Z" fill="#EBB89D" />
+            <path d="M60 48 C62.2 52 62.2 56.5 60 59.5" fill="none" stroke="#D98F6B" stroke-width="1.2" stroke-linecap="round" opacity="0.7" />
+        }
+        else if (Stage == GrowthStage.Bloom)
+        {
+            <path d="M60 120 C61 98 57 74 60 48" fill="none" stroke="@StemColor" stroke-width="2.8" stroke-linecap="round" />
+            @Leaf(60.7, 110, -1, 19, LeafDark)
+            @Leaf(60.3, 99, 1, 21, LeafLight)
+            @Leaf(59, 86, -1, 17, LeafLight)
+            @Leaf(59.2, 74, 1, 15, LeafDark)
+            if (Rating >= 4)
+            {
+                @Leaf(59.6, 62, -1, 11, LeafDark)
+            }
+
+            @* outer petals *@
+            for (var i = 0; i < PetalCount; i++)
+            {
+                var angle = i * 360.0 / PetalCount;
+                <ellipse cx="60" cy="@N(FlowerY - PetalLength / 2)" rx="@N(PetalWidth)" ry="@N(PetalLength / 2)"
+                         fill="@OuterPetal" opacity="@N(PetalOpacity)"
+                         transform="@($"rotate({N(angle)} 60 {N(FlowerY)})")" />
+            }
+            @* inner petals for 3★ and up *@
+            if (Rating >= 3)
+            {
+                for (var i = 0; i < PetalCount; i++)
+                {
+                    var angle = i * 360.0 / PetalCount + 180.0 / PetalCount;
+                    var len = PetalLength * 0.62;
+                    <ellipse cx="60" cy="@N(FlowerY - len / 2)" rx="@N(PetalWidth * 0.72)" ry="@N(len / 2)"
+                             fill="#EBB89D"
+                             transform="@($"rotate({N(angle)} 60 {N(FlowerY)})")" />
+                }
+            }
+            <circle cx="60" cy="@N(FlowerY)" r="@N(CenterRadius)" fill="#B86F4F" />
+            <circle cx="@N(60 - CenterRadius * 0.3)" cy="@N(FlowerY - CenterRadius * 0.3)" r="@N(CenterRadius * 0.38)" fill="#F3C9A8" opacity="0.85" />
+        }
+    </g>
+
+    @* soil mound (drawn over the stem base) *@
+    <path d="M16 126 C28 111 92 111 104 126 Z" fill="#DCCDB6" />
+    <path d="M27 121 C43 114.5 77 114.5 93 121" fill="none" stroke="#C9B494" stroke-width="1.4" stroke-linecap="round" opacity="0.7" />
+    <circle cx="36" cy="122.5" r="1.4" fill="#C4AD8B" />
+    <circle cx="81" cy="121" r="1.1" fill="#C4AD8B" />
+    <circle cx="89" cy="123.6" r="1.5" fill="#C4AD8B" />
+
+    @if (Stage == GrowthStage.Seed)
+    {
+        <ellipse cx="60" cy="115.5" rx="6.6" ry="4.6" fill="#9A7658" transform="rotate(-18 60 115.5)" />
+        <ellipse cx="57.8" cy="114" rx="2.1" ry="1.1" fill="#C29C7A" transform="rotate(-18 57.8 114)" />
+        <path d="M60 106 L60 100" stroke="#B9CCB8" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1.6 3" />
+    }
+
+    @if (Stage == GrowthStage.Bloom && Rating == 5)
+    {
+        <circle class="twinkle" cx="30" cy="34" r="2" fill="#EBB89D" />
+        <circle class="twinkle" cx="92" cy="26" r="1.6" fill="#D98F6B" />
+        <circle class="twinkle" cx="94" cy="56" r="2.2" fill="#EBB89D" />
+    }
+</svg>
+
+@code {
+    [Parameter] public GrowthStage Stage { get; set; }
+    [Parameter] public int Rating { get; set; }
+    [Parameter] public string Class { get; set; } = "size-24";
+    [Parameter] public bool Animate { get; set; }
+
+    private const string StemColor = "#6E9472";
+    private const string LeafDark = "#7A9E7E";
+    private const string LeafLight = "#9DBB9F";
+    private const double FlowerY = 40;
+
+    // The fuller the rating, the fuller the bloom.
+    private int PetalCount => Rating <= 0 ? 5 : 4 + Rating;           // 5 … 9
+    private double PetalLength => 8 + Math.Max(Rating, 0) * 2.0;      // 8 … 18
+    private double PetalWidth => 4.2 + Math.Max(Rating, 0) * 0.5;
+    private double PetalOpacity => Rating <= 0 ? 1 : Math.Min(1, 0.6 + Rating * 0.08);
+    private double CenterRadius => 3.5 + Math.Max(Rating, 0) * 0.45;
+    private string OuterPetal => Rating <= 0 ? "#F1D3C2" : "#D98F6B";
+
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private RenderFragment Leaf(double x, double y, int dir, double len, string fill) => __builder =>
+    {
+        var tipX = x + dir * len;
+        var tipY = y - len * 0.55;
+        var shape =
+            $"M{N(x)} {N(y)} " +
+            $"C{N(x + dir * len * 0.25)} {N(y - len * 0.6)} {N(tipX - dir * len * 0.25)} {N(tipY - len * 0.15)} {N(tipX)} {N(tipY)} " +
+            $"C{N(tipX - dir * len * 0.1)} {N(tipY + len * 0.4)} {N(x + dir * len * 0.4)} {N(y + len * 0.1)} {N(x)} {N(y)}Z";
+        var vein = $"M{N(x)} {N(y)} Q{N(x + dir * len * 0.5)} {N(y - len * 0.2)} {N(tipX - dir * len * 0.15)} {N(tipY + len * 0.05)}";
+
+        <path d="@shape" fill="@fill" />
+        <path d="@vein" fill="none" stroke="#FFFFFF" stroke-width="0.8" stroke-linecap="round" opacity="0.35" />
+    };
+}

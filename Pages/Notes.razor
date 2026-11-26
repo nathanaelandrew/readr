@@ -1,0 +1,82 @@
+@page "/notes"
+@implements IDisposable
+@inject LibraryService Library
+
+<PageTitle>Margin notes · Readr</PageTitle>
+
+<header>
+    <p class="text-sm font-medium text-muted">Everything you've underlined and wondered</p>
+    <h1 class="mt-1 font-serif text-[2rem] leading-tight font-medium tracking-tight sm:text-[2.6rem]">Margin notes</h1>
+</header>
+
+<div class="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div class="segmented self-start" role="tablist" aria-label="Note type">
+        @foreach (var (key, label, icon) in Filters)
+        {
+            var k = key;
+            <button type="button" role="tab" aria-selected="@(_filter == k ? "true" : "false")"
+                    class="segmented-item @(_filter == k ? "segmented-item-active" : "")" @onclick="() => _filter = k">
+                @if (icon is not null)
+                {
+                    <Icon Name="@icon" Class="size-4" />
+                }
+                @label
+                <span class="text-xs opacity-70">@Count(k)</span>
+            </button>
+        }
+    </div>
+    <div class="relative flex-1 sm:max-w-sm sm:ml-auto">
+        <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted"><Icon Name="search" Class="size-4.5" /></span>
+        <input type="search" class="input rounded-full! bg-white pl-11 shadow-soft" placeholder="Search your notes" @bind="_query" @bind:event="oninput" aria-label="Search notes" />
+    </div>
+</div>
+
+@{ var notes = Visible.ToList(); }
+
+@if (notes.Count == 0)
+{
+    <div class="mt-8">
+        <EmptyState IconName="note" Title="No notes here yet" Message="Open a book and save a favorite quote or a passing thought. They'll gather here like pressed flowers." />
+    </div>
+}
+else
+{
+    <div class="mt-8 columns-1 gap-5 sm:columns-2 xl:columns-3 [&>*]:mb-5">
+        @foreach (var item in notes)
+        {
+            var (book, note) = item;
+            <NoteCard @key="note.Id" Note="note" Book="book" OnDelete="() => Library.DeleteNote(book, note.Id)" />
+        }
+    </div>
+}
+
+@code {
+    private string _filter = "all";
+    private string _query = "";
+
+    private static readonly (string Key, string Label, string? Icon)[] Filters =
+    {
+        ("all", "All", null),
+        ("quote", "Quotes", "quote"),
+        ("thought", "Thoughts", "bulb"),
+    };
+
+    private bool Matches(MarginNote n, string filter) => filter switch
+    {
+        "quote" => n.Kind == NoteKind.Quote,
+        "thought" => n.Kind == NoteKind.Thought,
+        _ => true
+    };
+
+    private int Count(string filter) => Library.AllNotes.Count(x => Matches(x.Note, filter));
+
+    private IEnumerable<(Book Book, MarginNote Note)> Visible => Library.AllNotes
+        .Where(x => Matches(x.Note, _filter))
+        .Where(x => string.IsNullOrWhiteSpace(_query)
+                    || x.Note.Text.Contains(_query, StringComparison.OrdinalIgnoreCase)
+                    || x.Book.Title.Contains(_query, StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized() => Library.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Library.Changed -= Refresh;
+}

@@ -1,0 +1,26 @@
+<Modal Show="Show" OnClose="OnCancel" MaxWidth="sm:max-w-md">
+    <ChildContent>
+        <div class="flex flex-col items-center px-2 pt-3 text-center sm:pt-2">
+            <span class="grid size-14 place-items-center rounded-full bg-peach-100 text-peach-600">
+                <Icon Name="@IconName" Class="size-6" />
+            </span>
+            <h2 class="mt-4 font-serif text-2xl font-medium tracking-tight">@Title</h2>
+            <p class="mt-2 max-w-sm text-sm leading-relaxed text-muted">@Message</p>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-ghost" @onclick="OnCancel">@CancelText</button>
+        <button type="button" class="btn btn-danger" @onclick="OnConfirm">@ConfirmText</button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string Title { get; set; } = "Are you sure?";
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string IconName { get; set; } = "trash";
+    [Parameter] public string ConfirmText { get; set; } = "Delete";
+    [Parameter] public string CancelText { get; set; } = "Keep it";
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

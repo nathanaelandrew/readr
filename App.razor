@@ -1,0 +1,14 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found · Readr</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <EmptyState IconName="sprout" Title="Nothing growing here" Message="This page doesn't exist. Let's head back to your library.">
+                <a href="" class="btn btn-primary">Back to library</a>
+            </EmptyState>
+        </LayoutView>
+    </NotFound>
+</Router>

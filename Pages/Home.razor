@@ -1,0 +1,243 @@
+@page "/"
+@page "/garden"
+@implements IDisposable
+@inject LibraryService Library
+@inject UiState Ui
+@inject NavigationManager Nav
+
+<PageTitle>@(IsGarden ? "Reading garden" : "Library") · Readr</PageTitle>
+
+@* ---------- Header ---------- *@
+<header class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+        <p class="text-sm font-medium text-muted">@Greeting</p>
+        <h1 class="mt-1 font-serif text-[2rem] leading-tight font-medium tracking-tight sm:text-[2.6rem]">
+            @(IsGarden ? "Your reading garden" : "Your library")
+        </h1>
+    </div>
+    <button type="button" class="btn btn-primary hidden sm:inline-flex lg:hidden" @onclick="Ui.RequestAddBook">
+        <Icon Name="plus" Class="size-4.5" /> Plant a book
+    </button>
+</header>
+
+@* ---------- Highlights ---------- *@
+<section class="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr]">
+    @{ var current = Library.ContinueReading; }
+    @if (current is not null)
+    {
+        <div class="card relative flex gap-5 overflow-hidden p-5 sm:p-6">
+            <div class="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-sage-100"></div>
+            <a href="book/@current.Id" class="relative w-20 shrink-0 sm:w-24"><BookCover Book="current" Class="shadow-lift" /></a>
+            <div class="relative flex min-w-0 flex-1 flex-col">
+                <p class="eyebrow">Continue reading</p>
+                <a href="book/@current.Id" class="mt-1.5 line-clamp-2 font-serif text-xl leading-snug font-medium hover:text-sage-700 sm:text-2xl">@current.Title</a>
+                <p class="mt-0.5 truncate text-sm text-muted">@current.Author</p>
+
+                <div class="mt-auto pt-4">
+                    <div class="flex items-center justify-between text-xs text-muted">
+                        <span>Page @current.CurrentPage of @current.TotalPages</span>
+                        <span class="font-semibold text-sage-700">@current.ProgressPercent%</span>
+                    </div>
+                    <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-sage-100">
+                        <div class="h-full rounded-full bg-sage-500" style="width:@(current.ProgressPercent)%"></div>
+                    </div>
+                    <a href="read/@current.Id" class="btn btn-primary mt-4 px-4 py-2">
+                        <Icon Name="book-open" Class="size-4" /> Resume
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card flex flex-col justify-center p-6">
+            <p class="eyebrow">Nothing on the go</p>
+            <p class="mt-2 font-serif text-xl">Pick a seed from your garden and start reading.</p>
+        </div>
+    }
+
+    <a href="garden" class="card group flex flex-col p-5 transition hover:shadow-lift sm:p-6">
+        <div class="flex items-center justify-between">
+            <p class="eyebrow">Garden at a glance</p>
+            <Icon Name="chevron-right" Class="size-4 text-muted transition group-hover:translate-x-0.5" />
+        </div>
+        <div class="mt-3 grid flex-1 grid-cols-4 gap-1">
+            @foreach (var stage in StageInfo.All)
+            {
+                <div class="flex flex-col items-center justify-end text-center">
+                    <Plant Stage="stage" Rating="4" Class="h-16 w-full sm:h-20" />
+                    <p class="mt-1 font-serif text-xl leading-none font-semibold">@Library.CountStage(stage)</p>
+                    <p class="mt-1 text-[11px] font-medium text-muted">@StageInfo.Label(stage)</p>
+                </div>
+            }
+        </div>
+    </a>
+
+    <StreakCard Class="md:col-span-2 lg:hidden" />
+</section>
+
+@* ---------- Toolbar ---------- *@
+<section class="mt-9">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="relative flex-1">
+            <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted"><Icon Name="search" Class="size-4.5" /></span>
+            <input type="search" class="input rounded-full! bg-white pl-11 shadow-soft" placeholder="Search by title or author"
+                   @bind="_query" @bind:event="oninput" aria-label="Search books" />
+        </div>
+
+        <div class="flex items-center gap-2">
+            <div class="relative flex-1 sm:flex-none">
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-muted"><Icon Name="sort" Class="size-4" /></span>
+                <select class="input w-full cursor-pointer appearance-none rounded-full! bg-white py-2.5! pr-9 pl-10 shadow-soft sm:w-44" @bind="_sort" aria-label="Sort books">
+                    <option value="recent">Recently added</option>
+                    <option value="title">Title A–Z</option>
+                    <option value="author">Author A–Z</option>
+                    <option value="rating">Highest rated</option>
+                    <option value="progress">Most progress</option>
+                </select>
+                <span class="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted"><Icon Name="chevron-down" Class="size-4" /></span>
+            </div>
+
+            <div class="segmented shrink-0" role="tablist" aria-label="View">
+                <button type="button" role="tab" aria-selected="@(IsGarden ? "false" : "true")" class="segmented-item @(!IsGarden ? "segmented-item-active" : "")" @onclick="() => SetView(false)">
+                    <Icon Name="library" Class="size-4" /> Shelf
+                </button>
+                <button type="button" role="tab" aria-selected="@(IsGarden ? "true" : "false")" class="segmented-item @(IsGarden ? "segmented-item-active" : "")" @onclick="() => SetView(true)">
+                    <Icon Name="sprout" Class="size-4" /> Garden
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @* mood shelves *@
+    <div class="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        <button type="button" @onclick="() => SetMood(null)"
+                class="inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition
+                       @(string.IsNullOrEmpty(Mood) ? "border-transparent bg-ink text-white" : "border-sage-200 bg-white text-muted hover:text-ink")">
+            All books <span class="text-xs opacity-70">@Library.Books.Count</span>
+        </button>
+        @foreach (var mood in Moods.All)
+        {
+            var m = mood;
+            <MoodChip Mood="m" Selected="Mood == m.Name" Count="Library.CountMood(m.Name)" OnClick="() => SetMood(Mood == m.Name ? null : m.Name)" />
+        }
+    </div>
+</section>
+
+@* ---------- Results ---------- *@
+@{ var books = Filtered.ToList(); }
+
+<div class="mt-6 flex items-center justify-between text-sm text-muted">
+    <p>
+        <span class="font-semibold text-ink">@books.Count</span> @(books.Count == 1 ? "book" : "books")
+        @if (!string.IsNullOrEmpty(Mood))
+        {
+            <span> on your <span class="font-semibold @Moods.Get(Mood).Text">@Mood</span> shelf</span>
+        }
+    </p>
+    @if (IsGarden)
+    {
+        <p class="hidden items-center gap-1.5 sm:flex"><Icon Name="info" Class="size-4" /> Plants grow as you read. Ratings fill the blooms.</p>
+    }
+</div>
+
+@if (books.Count == 0)
+{
+    <div class="mt-4">
+        @if (Library.Books.Count == 0)
+        {
+            <EmptyState IconName="sprout" Title="Your garden is waiting" Message="Upload your first PDF or EPUB and watch it grow as you read.">
+                <button type="button" class="btn btn-primary" @onclick="Ui.RequestAddBook"><Icon Name="plus" Class="size-4.5" /> Plant a book</button>
+            </EmptyState>
+        }
+        else
+        {
+            <EmptyState IconName="search" Title="No books match" Message="Try a different search or mood shelf.">
+                <button type="button" class="btn btn-ghost" @onclick="ClearFilters">Clear filters</button>
+            </EmptyState>
+        }
+    </div>
+}
+else if (!IsGarden)
+{
+    <div class="mt-4 grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+        @foreach (var book in books)
+        {
+            <BookCard @key="book.Id" Book="book" />
+        }
+    </div>
+}
+else
+{
+    <div class="relative mt-4 overflow-hidden rounded-[32px] border border-sage-200 bg-linear-to-b from-[#F8FAF6] via-[#EEF3EA] to-[#E3EBDD] p-3 sm:p-6">
+        @* soft sun + hills *@
+        <div class="pointer-events-none absolute -top-20 right-10 size-56 rounded-full bg-peach-100/70 blur-2xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 -left-10 h-48 w-[70%] rounded-[100%] bg-sage-200/50"></div>
+
+        <div class="relative grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            @foreach (var book in books)
+            {
+                <GardenPlot @key="book.Id" Book="book" />
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "mood")]
+    public string? Mood { get; set; }
+
+    private string _query = "";
+    private string _sort = "recent";
+
+    private bool IsGarden => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("garden", StringComparison.OrdinalIgnoreCase);
+
+    private static string Greeting => DateTime.Now.Hour switch
+    {
+        < 12 => "Good morning, reader",
+        < 18 => "Good afternoon, reader",
+        _ => "Good evening, reader"
+    };
+
+    private IEnumerable<Book> Filtered
+    {
+        get
+        {
+            IEnumerable<Book> q = Library.Books;
+
+            if (!string.IsNullOrEmpty(Mood))
+                q = q.Where(b => b.Moods.Contains(Mood));
+
+            if (!string.IsNullOrWhiteSpace(_query))
+                q = q.Where(b => b.Title.Contains(_query, StringComparison.OrdinalIgnoreCase)
+                              || b.Author.Contains(_query, StringComparison.OrdinalIgnoreCase));
+
+            return _sort switch
+            {
+                "title" => q.OrderBy(b => b.Title),
+                "author" => q.OrderBy(b => b.Author),
+                "rating" => q.OrderByDescending(b => b.Rating).ThenBy(b => b.Title),
+                "progress" => q.OrderByDescending(b => b.Progress).ThenBy(b => b.Title),
+                _ => q.OrderByDescending(b => b.AddedAt)
+            };
+        }
+    }
+
+    private void SetView(bool garden)
+    {
+        var query = string.IsNullOrEmpty(Mood) ? "" : $"?mood={Uri.EscapeDataString(Mood)}";
+        Nav.NavigateTo(Nav.BaseUri + (garden ? "garden" : "") + query);
+    }
+
+    private void SetMood(string? mood) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("mood", mood));
+
+    private void ClearFilters()
+    {
+        _query = "";
+        SetMood(null);
+    }
+
+    protected override void OnInitialized() => Library.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Library.Changed -= Refresh;
+}

@@ -1,0 +1,39 @@
+@inject LibraryService Library
+
+<article class="group flex animate-rise flex-col">
+    <a href="book/@Book.Id" class="relative block rounded-[0.55rem] transition duration-300 ease-out group-hover:-translate-y-1.5" aria-label="Open @Book.Title">
+        <BookCover Book="Book" Class="shadow-[0_2px_4px_rgb(47_62_48/0.08),0_14px_28px_-14px_rgb(47_62_48/0.45)] transition-shadow duration-300 group-hover:shadow-[0_4px_8px_rgb(47_62_48/0.08),0_26px_40px_-18px_rgb(47_62_48/0.55)]" />
+
+        <span class="absolute top-2 right-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold tracking-wider text-ink backdrop-blur">
+            @Book.Format.ToString().ToUpperInvariant()
+        </span>
+
+        @if (Book.Stage is GrowthStage.Sprout or GrowthStage.Growing)
+        {
+            <div class="absolute inset-x-0 bottom-0 h-1 bg-black/15">
+                <div class="h-full rounded-r-full bg-white/95" style="width:@(Book.ProgressPercent)%"></div>
+            </div>
+        }
+    </a>
+
+    <div class="mt-3 flex items-start gap-2">
+        <div class="min-w-0 flex-1">
+            <a href="book/@Book.Id" class="line-clamp-2 font-serif text-[15px] leading-snug font-medium transition hover:text-sage-700">@Book.Title</a>
+            <p class="mt-0.5 truncate text-xs text-muted">@Book.Author</p>
+        </div>
+        <span class="-mt-1 grid size-9 shrink-0 place-items-center rounded-full bg-white ring-1 ring-sage-200" title="@StageInfo.Label(Book.Stage)">
+            <Plant Stage="Book.Stage" Rating="Book.Rating" Class="size-8" />
+        </span>
+    </div>
+
+    <div class="mt-2 flex items-center justify-between gap-2">
+        <StarRating Value="Book.Rating" ValueChanged="@((int v) => Library.Rate(Book, v))" Size="sm" />
+        <span class="text-[11px] font-semibold @(Book.Stage == GrowthStage.Bloom ? "text-peach-600" : "text-muted")">
+            @(Book.Stage is GrowthStage.Sprout or GrowthStage.Growing ? $"{Book.ProgressPercent}%" : Book.Status)
+        </span>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Book Book { get; set; } = default!;
+}
