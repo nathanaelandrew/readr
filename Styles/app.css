@@ -1,159 +1,249 @@
 /* Readr — "Sage calm" theme (Tailwind CSS v4)
    Source file. Compiled to wwwroot/css/app.css with `npm run css:build`. */
 
-@import "tailwindcss" source(none);
+   @import "tailwindcss" source(none);
 
-@source "../**/*.razor";
-@source "../Models/**/*.cs";
-@source "../Services/**/*.cs";
-@source "../wwwroot/index.html";
-
-@theme {
-  /* Sage scale — #EEF2EA background, #D5E0D2 borders, #7A9E7E primary */
-  --color-sage-50: #F6F8F4;
-  --color-sage-100: #EEF2EA;
-  --color-sage-200: #D5E0D2;
-  --color-sage-300: #B9CCB8;
-  --color-sage-400: #97B59A;
-  --color-sage-500: #7A9E7E;
-  --color-sage-600: #658A69;
-  --color-sage-700: #4F6C52;
-
-  /* Peach accent — ratings & blooms */
-  --color-peach-50: #FCF4EF;
-  --color-peach-100: #F8E6DC;
-  --color-peach-300: #EBB89D;
-  --color-peach-500: #D98F6B;
-  --color-peach-600: #C4764F;
-
-  /* Text */
-  --color-ink: #2F3E30;
-  --color-muted: #6E806F;
-
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Fraunces", ui-serif, Georgia, serif;
-
-  --shadow-soft: 0 1px 2px rgb(47 62 48 / 0.04), 0 10px 30px -14px rgb(47 62 48 / 0.14);
-  --shadow-lift: 0 2px 6px rgb(47 62 48 / 0.06), 0 22px 44px -18px rgb(47 62 48 / 0.30);
-
-  --animate-fade-in: fade-in 0.2s ease-out both;
-  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-pop: pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-
-  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes sheet-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-}
-
-@layer base {
-  html { background: var(--color-sage-100); -webkit-tap-highlight-color: transparent; }
-  body {
-    font-family: var(--font-sans);
-    color: var(--color-ink);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-  ::selection { background: var(--color-peach-100); color: var(--color-ink); }
-  h1:focus { outline: none; }
-  button { cursor: pointer; }
-  button:disabled { cursor: default; }
-}
-
-@layer components {
-  .card { @apply rounded-3xl border border-sage-200 bg-white shadow-soft; }
-
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition duration-200 select-none
-           active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50
-           focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-500/20;
-  }
-  .btn-primary { @apply bg-sage-500 text-white shadow-[0_8px_20px_-10px_rgb(101_138_105/0.8)] hover:bg-sage-600; }
-  .btn-soft { @apply bg-sage-100 text-sage-700 hover:bg-sage-200; }
-  .btn-ghost { @apply border border-sage-200 bg-white text-ink hover:border-sage-300 hover:bg-sage-50; }
-  .btn-danger { @apply bg-peach-500 text-white hover:bg-peach-600; }
-
-  .icon-btn {
-    @apply inline-grid size-10 shrink-0 place-items-center rounded-full text-muted transition
-           hover:bg-sage-100 hover:text-ink active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-500/20;
-  }
-
-  .input {
-    @apply w-full rounded-2xl border border-sage-200 bg-sage-50 px-4 py-3 text-sm text-ink outline-none transition
-           placeholder:text-muted/60 focus:border-sage-400 focus:bg-white focus:ring-4 focus:ring-sage-500/10;
-  }
-  .label { @apply mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-muted uppercase; }
-  .eyebrow { @apply text-[11px] font-semibold tracking-[0.16em] text-muted uppercase; }
-
-  .segmented { @apply inline-flex rounded-full border border-sage-200 bg-white p-1 shadow-soft; }
-  .segmented-item { @apply inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium text-muted transition hover:text-ink; }
-  .segmented-item-active { @apply bg-sage-500 text-white shadow-sm hover:text-white; }
-
-  /* Sidebar navigation (NavLink adds .nav-active when the route matches) */
-  .nav-link { @apply flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-muted transition hover:bg-sage-100 hover:text-ink; }
-  .nav-active { @apply bg-sage-100 text-ink; }
-  .nav-active svg { @apply text-sage-600; }
-
-  /* Mobile tab bar */
-  .tab { @apply flex flex-1 flex-col items-center gap-0.5 rounded-full py-2 text-[11px] font-semibold text-muted transition; }
-  .tab-active { @apply bg-sage-100 text-sage-700; }
-}
-
-@utility no-scrollbar {
-  scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
-}
-
-/* Plants in the reading garden sway gently */
-.plant-sway {
-  transform-origin: 60px 118px;
-  animation: sway 6s ease-in-out infinite;
-}
-@keyframes sway {
-  0%, 100% { transform: rotate(-1.6deg); }
-  50% { transform: rotate(1.6deg); }
-}
-.twinkle { animation: twinkle 2.4s ease-in-out infinite; }
-.twinkle:nth-of-type(2) { animation-delay: 0.8s; }
-.twinkle:nth-of-type(3) { animation-delay: 1.6s; }
-@keyframes twinkle {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .plant-sway, .twinkle { animation: none; }
-}
-
-/* Reader progress slider */
-input[type="range"].reader-range {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--color-sage-500) var(--fill, 0%), color-mix(in oklab, var(--color-sage-300) 55%, transparent) var(--fill, 0%));
-  outline: none;
-}
-input[type="range"].reader-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 18px; height: 18px; border-radius: 999px;
-  background: #fff; border: 2px solid var(--color-sage-500);
-  box-shadow: 0 2px 6px rgb(47 62 48 / 0.2);
-  cursor: pointer;
-}
-input[type="range"].reader-range::-moz-range-thumb {
-  width: 16px; height: 16px; border-radius: 999px;
-  background: #fff; border: 2px solid var(--color-sage-500);
-  cursor: pointer;
-}
-
-/* Blazor boot + error UI */
-#blazor-error-ui {
-  display: none;
-  position: fixed; inset: auto 1rem 1rem 1rem; z-index: 1000;
-  padding: 0.9rem 1.2rem; border-radius: 1rem;
-  background: var(--color-peach-100); color: var(--color-ink);
-  box-shadow: var(--shadow-lift); font-size: 0.875rem;
-}
-#blazor-error-ui .reload { font-weight: 600; text-decoration: underline; margin-left: 0.5rem; }
-#blazor-error-ui .dismiss { cursor: pointer; float: right; }
+   @source "../**/*.razor";
+   @source "../Models/**/*.cs";
+   @source "../Services/**/*.cs";
+   @source "../wwwroot/index.html";
+   
+   @theme {
+     /* Sage scale — #EEF2EA background, #D5E0D2 borders, #7A9E7E primary */
+     --color-sage-50: #F6F8F4;
+     --color-sage-100: #EEF2EA;
+     --color-sage-200: #D5E0D2;
+     --color-sage-300: #B9CCB8;
+     --color-sage-400: #97B59A;
+     --color-sage-500: #7A9E7E;
+     --color-sage-600: #658A69;
+     --color-sage-700: #4F6C52;
+   
+     /* Peach accent — ratings & blooms */
+     --color-peach-50: #FCF4EF;
+     --color-peach-100: #F8E6DC;
+     --color-peach-300: #EBB89D;
+     --color-peach-500: #D98F6B;
+     --color-peach-600: #C4764F;
+   
+     /* Text */
+     --color-ink: #2F3E30;
+     --color-muted: #6E806F;
+   
+     --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+     --font-serif: "Fraunces", ui-serif, Georgia, serif;
+   
+     --shadow-soft: 0 1px 2px rgb(47 62 48 / 0.04), 0 10px 30px -14px rgb(47 62 48 / 0.14);
+     --shadow-lift: 0 2px 6px rgb(47 62 48 / 0.06), 0 22px 44px -18px rgb(47 62 48 / 0.30);
+   
+     --animate-fade-in: fade-in 0.2s ease-out both;
+     --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+     --animate-pop: pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+     --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+   
+     @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+     @keyframes sheet-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+     @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+     @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+   }
+   
+   @layer base {
+     html { background: var(--color-sage-100); -webkit-tap-highlight-color: transparent; }
+     body {
+       font-family: var(--font-sans);
+       color: var(--color-ink);
+       -webkit-font-smoothing: antialiased;
+       -moz-osx-font-smoothing: grayscale;
+     }
+     ::selection { background: var(--color-peach-100); color: var(--color-ink); }
+     h1:focus { outline: none; }
+     button { cursor: pointer; }
+     button:disabled { cursor: default; }
+   }
+   
+   @layer components {
+     .card { @apply rounded-3xl border border-sage-200 bg-white shadow-soft; }
+   
+     .btn {
+       @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition duration-200 select-none
+              active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50
+              focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-500/20;
+     }
+     .btn-primary { @apply bg-sage-500 text-white shadow-[0_8px_20px_-10px_rgb(101_138_105/0.8)] hover:bg-sage-600; }
+     .btn-soft { @apply bg-sage-100 text-sage-700 hover:bg-sage-200; }
+     .btn-ghost { @apply border border-sage-200 bg-white text-ink hover:border-sage-300 hover:bg-sage-50; }
+     .btn-danger { @apply bg-peach-500 text-white hover:bg-peach-600; }
+   
+     .icon-btn {
+       @apply inline-grid size-10 shrink-0 place-items-center rounded-full text-muted transition
+              hover:bg-sage-100 hover:text-ink active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-500/20;
+     }
+   
+     .input {
+       @apply w-full rounded-2xl border border-sage-200 bg-sage-50 px-4 py-3 text-sm text-ink outline-none transition
+              placeholder:text-muted/60 focus:border-sage-400 focus:bg-white focus:ring-4 focus:ring-sage-500/10;
+     }
+     .label { @apply mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-muted uppercase; }
+     .eyebrow { @apply text-[11px] font-semibold tracking-[0.16em] text-muted uppercase; }
+   
+     .segmented { @apply inline-flex rounded-full border border-sage-200 bg-white p-1 shadow-soft; }
+     .segmented-item { @apply inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium text-muted transition hover:text-ink; }
+     .segmented-item-active { @apply bg-sage-500 text-white shadow-sm hover:text-white; }
+   
+     /* Sidebar navigation (NavLink adds .nav-active when the route matches) */
+     .nav-link { @apply flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-muted transition hover:bg-sage-100 hover:text-ink; }
+     .nav-active { @apply bg-sage-100 text-ink; }
+     .nav-active svg { @apply text-sage-600; }
+   
+     /* Mobile tab bar */
+     .tab { @apply flex flex-1 flex-col items-center gap-0.5 rounded-full py-2 text-[11px] font-semibold text-muted transition; }
+     .tab-active { @apply bg-sage-100 text-sage-700; }
+   }
+   
+   @utility no-scrollbar {
+     scrollbar-width: none;
+     &::-webkit-scrollbar { display: none; }
+   }
+   
+   /* Plants in the reading garden sway gently */
+   .plant-sway {
+     transform-origin: 60px 118px;
+     animation: sway 6s ease-in-out infinite;
+   }
+   @keyframes sway {
+     0%, 100% { transform: rotate(-1.6deg); }
+     50% { transform: rotate(1.6deg); }
+   }
+   .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+   .twinkle:nth-of-type(2) { animation-delay: 0.8s; }
+   .twinkle:nth-of-type(3) { animation-delay: 1.6s; }
+   @keyframes twinkle {
+     0%, 100% { opacity: 0.25; }
+     50% { opacity: 1; }
+   }
+   @media (prefers-reduced-motion: reduce) {
+     .plant-sway, .twinkle { animation: none; }
+   }
+   
+   /* ============================================================
+      Motion effects
+      ============================================================ */
+   
+   /* 1. Blur-in text: words fade up out of a soft blur, one after another */
+   .blur-word {
+     display: inline-block;
+     margin-right: 0.26em;
+     animation: blur-in 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+   }
+   .blur-word:last-child { margin-right: 0; }
+   @keyframes blur-in {
+     from { opacity: 0; filter: blur(10px); transform: translateY(0.3em); }
+     to { opacity: 1; filter: blur(0); transform: none; }
+   }
+   
+   /* 2. Number ticker: counts up on first show and rolls to new values */
+   @property --num {
+     syntax: "<integer>";
+     inherits: false;
+     initial-value: 0;
+   }
+   .ticker {
+     counter-reset: num var(--num);
+     transition: --num 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+     animation: ticker-in 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+     font-variant-numeric: tabular-nums;
+   }
+   .ticker::after { content: counter(num); }
+   @keyframes ticker-in { from { --num: 0; } }
+   
+   /* 3. 3D tilt + glare (driven by js/readr.js) */
+   [data-tilt] {
+     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+     transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), translate 0.3s ease-out;
+     will-change: transform;
+   }
+   [data-tilt].is-tilting { transition-duration: 0.12s, 0.3s; }
+   .tilt-glare {
+     position: absolute; inset: 0; z-index: 2;
+     border-radius: inherit; pointer-events: none;
+     opacity: 0; transition: opacity 0.35s ease;
+     background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / 0.38), transparent 58%);
+   }
+   [data-tilt].is-tilting .tilt-glare { opacity: 1; }
+   
+   /* 4. Spotlight: a soft sage glow + peach rim that follows the cursor */
+   .spotlight { position: relative; isolation: isolate; }
+   .spotlight::before,
+   .spotlight::after {
+     content: "";
+     position: absolute; inset: 0;
+     border-radius: inherit; pointer-events: none;
+     opacity: 0; transition: opacity 0.4s ease;
+   }
+   .spotlight::before {
+     z-index: -1;
+     background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgb(122 158 126 / 0.13), transparent 65%);
+   }
+   .spotlight::after {
+     padding: 1px;
+     background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(217 143 107 / 0.6), transparent 70%);
+     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+     -webkit-mask-composite: xor;
+     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+   }
+   .spotlight:hover::before,
+   .spotlight:hover::after { opacity: 1; }
+   
+   /* 5. Petal burst: celebrates a finished book or a 5-star bloom */
+   .petal {
+     position: absolute; left: 0; top: 0;
+     width: var(--size); height: calc(var(--size) * 1.35);
+     border-radius: 80% 0 80% 0;
+     opacity: 0;
+     animation: petal-burst 2s cubic-bezier(0.15, 0.7, 0.3, 1) var(--delay) forwards;
+   }
+   @keyframes petal-burst {
+     0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+     12% { opacity: 1; }
+     55% { opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scale(1); }
+     100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 150px)) rotate(calc(var(--rot) * 1.7)) scale(0.85); }
+   }
+   
+   @media (prefers-reduced-motion: reduce) {
+     .blur-word, .ticker { animation: none; transition: none; }
+     [data-tilt] { transform: none; }
+     .petal { display: none; }
+   }
+   
+   /* Reader progress slider */
+   input[type="range"].reader-range {
+     -webkit-appearance: none;
+     appearance: none;
+     height: 6px;
+     border-radius: 999px;
+     background: linear-gradient(to right, var(--color-sage-500) var(--fill, 0%), color-mix(in oklab, var(--color-sage-300) 55%, transparent) var(--fill, 0%));
+     outline: none;
+   }
+   input[type="range"].reader-range::-webkit-slider-thumb {
+     -webkit-appearance: none;
+     width: 18px; height: 18px; border-radius: 999px;
+     background: #fff; border: 2px solid var(--color-sage-500);
+     box-shadow: 0 2px 6px rgb(47 62 48 / 0.2);
+     cursor: pointer;
+   }
+   input[type="range"].reader-range::-moz-range-thumb {
+     width: 16px; height: 16px; border-radius: 999px;
+     background: #fff; border: 2px solid var(--color-sage-500);
+     cursor: pointer;
+   }
+   
+   /* Blazor boot + error UI */
+   #blazor-error-ui {
+     display: none;
+     position: fixed; inset: auto 1rem 1rem 1rem; z-index: 1000;
+     padding: 0.9rem 1.2rem; border-radius: 1rem;
+     background: var(--color-peach-100); color: var(--color-ink);
+     box-shadow: var(--shadow-lift); font-size: 0.875rem;
+   }
+   #blazor-error-ui .reload { font-weight: 600; text-decoration: underline; margin-left: 0.5rem; }
+   #blazor-error-ui .dismiss { cursor: pointer; float: right; }

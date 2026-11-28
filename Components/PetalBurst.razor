@@ -1,0 +1,65 @@
+@implements IDisposable
+@* Increase Trigger by 1 to throw a burst of petals from the middle of the screen. *@
+
+@if (_petals.Count > 0)
+{
+    <div @key="_burst" class="pointer-events-none fixed inset-0 z-[70] overflow-hidden" aria-hidden="true">
+        <div class="absolute top-[42%] left-1/2">
+            @foreach (var p in _petals)
+            {
+                <span class="petal" style="@p"></span>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Trigger { get; set; }
+
+    private readonly List<string> _petals = new();
+    private int _lastTrigger, _burst;
+    private CancellationTokenSource? _cts;
+
+    private static readonly string[] Colors = { "#D98F6B", "#EBB89D", "#F3C9A8", "#C4764F", "#97B59A", "#F1D3C2" };
+
+    protected override void OnParametersSet()
+    {
+        if (Trigger == _lastTrigger) return;
+        _lastTrigger = Trigger;
+        if (Trigger > 0) _ = Burst();
+    }
+
+    private async Task Burst()
+    {
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        _burst++;
+        _petals.Clear();
+        var rnd = new Random();
+        for (var i = 0; i < 34; i++)
+        {
+            var angle = rnd.NextDouble() * Math.PI * 2;
+            var distance = 90 + rnd.NextDouble() * 220;
+            var dx = (int)(Math.Cos(angle) * distance);
+            var dy = (int)(Math.Sin(angle) * distance * 0.75 - 60);
+            var rot = rnd.Next(-260, 260);
+            var size = rnd.Next(9, 17);
+            var delay = rnd.Next(0, 180);
+            var color = Colors[rnd.Next(Colors.Length)];
+            _petals.Add($"--dx:{dx}px;--dy:{dy}px;--rot:{rot}deg;--size:{size}px;--delay:{delay}ms;background:{color};");
+        }
+        StateHasChanged();
+
+        try
+        {
+            await Task.Delay(2400, token);
+            _petals.Clear();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    public void Dispose() => _cts?.Cancel();
+}

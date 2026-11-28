@@ -1,5 +1,6 @@
-<a href="book/@Book.Id"
-   class="group relative flex animate-rise flex-col items-center rounded-3xl border border-white/70 bg-white/70 px-3 pt-3 pb-4 text-center shadow-soft backdrop-blur transition duration-300 hover:-translate-y-1 hover:bg-white hover:shadow-lift">
+<a href="book/@Book.Id" data-spotlight
+   style="animation-delay:@(Math.Min(Index, 12) * 45)ms"
+   class="spotlight group relative flex animate-rise flex-col items-center rounded-3xl border border-white/70 bg-white/70 px-3 pt-3 pb-4 text-center shadow-soft backdrop-blur transition duration-300 hover:-translate-y-1 hover:bg-white hover:shadow-lift">
 
     <span class="absolute top-3 left-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase @StageInfo.Pill(Book.Stage)">
         @StageInfo.Label(Book.Stage)
@@ -34,4 +35,6 @@
 
 @code {
     [Parameter, EditorRequired] public Book Book { get; set; } = default!;
+    /// <summary>Position in the grid, used to stagger the entrance animation.</summary>
+    [Parameter] public int Index { get; set; }
 }

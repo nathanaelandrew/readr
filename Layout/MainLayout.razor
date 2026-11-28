@@ -55,7 +55,7 @@
         <span class="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-sm font-semibold shadow-soft"
               title="Reading streak">
             <Icon Name="flame" Filled="Library.ReadToday" Class="@($"size-4 {(Library.ReadToday ? "text-peach-500" : "text-peach-300")}")" />
-            @Library.Streak
+            <NumberTicker Value="Library.Streak" />
             <span class="font-medium text-muted">days</span>
         </span>
     </header>

@@ -1,0 +1,7 @@
+@* Counts up from 0 when first shown and rolls smoothly to new values (pure CSS). *@
+<span class="ticker @Class" style="--num:@Value" aria-hidden="true"></span><span class="sr-only">@Value</span>
+
+@code {
+    [Parameter] public int Value { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+}

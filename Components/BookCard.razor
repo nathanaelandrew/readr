@@ -1,16 +1,18 @@
 @inject LibraryService Library
 
-<article class="group flex animate-rise flex-col">
-    <a href="book/@Book.Id" class="relative block rounded-[0.55rem] transition duration-300 ease-out group-hover:-translate-y-1.5" aria-label="Open @Book.Title">
+<article class="group flex animate-rise flex-col" style="animation-delay:@(Math.Min(Index, 12) * 45)ms">
+    <a href="book/@Book.Id" data-tilt="9" class="relative block rounded-[0.55rem] transition-[translate] duration-300 ease-out group-hover:-translate-y-1.5" aria-label="Open @Book.Title">
         <BookCover Book="Book" Class="shadow-[0_2px_4px_rgb(47_62_48/0.08),0_14px_28px_-14px_rgb(47_62_48/0.45)] transition-shadow duration-300 group-hover:shadow-[0_4px_8px_rgb(47_62_48/0.08),0_26px_40px_-18px_rgb(47_62_48/0.55)]" />
 
         <span class="absolute top-2 right-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold tracking-wider text-ink backdrop-blur">
             @Book.Format.ToString().ToUpperInvariant()
         </span>
 
+        <span class="tilt-glare"></span>
+
         @if (Book.Stage is GrowthStage.Sprout or GrowthStage.Growing)
         {
-            <div class="absolute inset-x-0 bottom-0 h-1 bg-black/15">
+            <div class="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-[0.55rem] bg-black/15">
                 <div class="h-full rounded-r-full bg-white/95" style="width:@(Book.ProgressPercent)%"></div>
             </div>
         }
@@ -36,4 +38,6 @@
 
 @code {
     [Parameter, EditorRequired] public Book Book { get; set; } = default!;
+    /// <summary>Position in the grid, used to stagger the entrance animation.</summary>
+    [Parameter] public int Index { get; set; }
 }

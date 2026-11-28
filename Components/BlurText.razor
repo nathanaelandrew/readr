@@ -1,0 +1,17 @@
+@* Words fade up out of a blur one by one. Replays whenever Text changes. *@
+<span @key="Text" aria-label="@Text">
+    @for (var i = 0; i < Words.Length; i++)
+    {
+        <span class="blur-word" aria-hidden="true" style="animation-delay:@(Delay + i * Stagger)ms">@Words[i]</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    /// <summary>Milliseconds before the first word appears.</summary>
+    [Parameter] public int Delay { get; set; }
+    /// <summary>Milliseconds between words.</summary>
+    [Parameter] public int Stagger { get; set; } = 70;
+
+    private string[] Words => Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+}

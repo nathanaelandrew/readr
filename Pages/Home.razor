@@ -12,7 +12,7 @@
     <div>
         <p class="text-sm font-medium text-muted">@Greeting</p>
         <h1 class="mt-1 font-serif text-[2rem] leading-tight font-medium tracking-tight sm:text-[2.6rem]">
-            @(IsGarden ? "Your reading garden" : "Your library")
+            <BlurText Text="@(IsGarden ? "Your reading garden" : "Your library")" />
         </h1>
     </div>
     <button type="button" class="btn btn-primary hidden sm:inline-flex lg:hidden" @onclick="Ui.RequestAddBook">
@@ -25,9 +25,9 @@
     @{ var current = Library.ContinueReading; }
     @if (current is not null)
     {
-        <div class="card relative flex gap-5 overflow-hidden p-5 sm:p-6">
+        <div data-spotlight class="card spotlight flex gap-5 overflow-hidden p-5 sm:p-6">
             <div class="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-sage-100"></div>
-            <a href="book/@current.Id" class="relative w-20 shrink-0 sm:w-24"><BookCover Book="current" Class="shadow-lift" /></a>
+            <a href="book/@current.Id" data-tilt="12" class="relative w-20 shrink-0 rounded-[0.55rem] sm:w-24"><BookCover Book="current" Class="shadow-lift" /><span class="tilt-glare"></span></a>
             <div class="relative flex min-w-0 flex-1 flex-col">
                 <p class="eyebrow">Continue reading</p>
                 <a href="book/@current.Id" class="mt-1.5 line-clamp-2 font-serif text-xl leading-snug font-medium hover:text-sage-700 sm:text-2xl">@current.Title</a>
@@ -36,7 +36,7 @@
                 <div class="mt-auto pt-4">
                     <div class="flex items-center justify-between text-xs text-muted">
                         <span>Page @current.CurrentPage of @current.TotalPages</span>
-                        <span class="font-semibold text-sage-700">@current.ProgressPercent%</span>
+                        <span class="font-semibold text-sage-700"><NumberTicker Value="current.ProgressPercent" />%</span>
                     </div>
                     <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-sage-100">
                         <div class="h-full rounded-full bg-sage-500" style="width:@(current.ProgressPercent)%"></div>
@@ -56,7 +56,7 @@
         </div>
     }
 
-    <a href="garden" class="card group flex flex-col p-5 transition hover:shadow-lift sm:p-6">
+    <a href="garden" data-spotlight class="card spotlight group flex flex-col p-5 transition hover:shadow-lift sm:p-6">
         <div class="flex items-center justify-between">
             <p class="eyebrow">Garden at a glance</p>
             <Icon Name="chevron-right" Class="size-4 text-muted transition group-hover:translate-x-0.5" />
@@ -66,7 +66,7 @@
             {
                 <div class="flex flex-col items-center justify-end text-center">
                     <Plant Stage="stage" Rating="4" Class="h-16 w-full sm:h-20" />
-                    <p class="mt-1 font-serif text-xl leading-none font-semibold">@Library.CountStage(stage)</p>
+                    <p class="mt-1 font-serif text-xl leading-none font-semibold"><NumberTicker Value="Library.CountStage(stage)" /></p>
                     <p class="mt-1 text-[11px] font-medium text-muted">@StageInfo.Label(stage)</p>
                 </div>
             }
@@ -161,9 +161,10 @@
 else if (!IsGarden)
 {
     <div class="mt-4 grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-        @foreach (var book in books)
+        @for (var i = 0; i < books.Count; i++)
         {
-            <BookCard @key="book.Id" Book="book" />
+            var book = books[i];
+            <BookCard @key="book.Id" Book="book" Index="i" />
         }
     </div>
 }
@@ -175,9 +176,10 @@ else
         <div class="pointer-events-none absolute -bottom-24 -left-10 h-48 w-[70%] rounded-[100%] bg-sage-200/50"></div>
 
         <div class="relative grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            @foreach (var book in books)
+            @for (var i = 0; i < books.Count; i++)
             {
-                <GardenPlot @key="book.Id" Book="book" />
+                var book = books[i];
+                <GardenPlot @key="book.Id" Book="book" Index="i" />
             }
         </div>
     </div>
