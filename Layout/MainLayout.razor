@@ -4,6 +4,7 @@
 @inject UiState Ui
 @inject NavigationManager Nav
 
+<AuthGate>
 <div class="min-h-dvh">
 
     @* ---------- Desktop sidebar ---------- *@
@@ -44,26 +45,30 @@
             </div>
         </div>
 
-        <div class="mt-auto pt-8">
+        <div class="mt-auto space-y-3 pt-8">
             <StreakCard />
+            <AccountMenu />
         </div>
     </aside>
 
     @* ---------- Mobile top bar ---------- *@
     <header class="sticky top-0 z-30 flex items-center justify-between border-b border-sage-200/70 bg-sage-100/85 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xl lg:hidden">
         <a href=""><Logo /></a>
-        <span class="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-sm font-semibold shadow-soft"
-              title="Reading streak">
-            <Icon Name="flame" Filled="Library.ReadToday" Class="@($"size-4 {(Library.ReadToday ? "text-peach-500" : "text-peach-300")}")" />
-            <NumberTicker Value="Library.Streak" />
-            <span class="font-medium text-muted">days</span>
-        </span>
+        <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-sm font-semibold shadow-soft"
+                  title="Reading streak">
+                <Icon Name="flame" Filled="Library.ReadToday" Class="@($"size-4 {(Library.ReadToday ? "text-peach-500" : "text-peach-300")}")" />
+                <NumberTicker Value="Library.Streak" />
+                <span class="font-medium text-muted">days</span>
+            </span>
+            <AccountMenu Compact="true" />
+        </div>
     </header>
 
     @* ---------- Page ---------- *@
     <main class="lg:pl-[17rem]">
         <div class="mx-auto max-w-6xl px-4 pt-6 pb-36 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
-            @Body
+            <LibraryGate>@Body</LibraryGate>
         </div>
     </main>
 
@@ -90,6 +95,7 @@
 </div>
 
 <BookFormModal Show="_adding" OnClose="() => _adding = false" OnSave="CreateBook" />
+</AuthGate>
 <ToastHost />
 
 @code {
@@ -107,10 +113,12 @@
         InvokeAsync(StateHasChanged);
     }
 
-    private void CreateBook(BookFormResult form)
+    // Errors are shown inside the form, which stays open so nothing is lost.
+    private async Task CreateBook(BookFormResult form)
     {
-        var book = Library.Create(form);
+        var book = await Library.CreateAsync(form);
         _adding = false;
+        StateHasChanged();     // OnSave is a plain Func, so re-render ourselves to close the form
         Ui.ShowToast($"“{book.Title}” was planted as a seed");
     }
 

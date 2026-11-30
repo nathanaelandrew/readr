@@ -1,5 +1,7 @@
 @inherits LayoutComponentBase
 @* Distraction-free layout for the reader: no sidebar, no tab bar. *@
 
-@Body
+<AuthGate>
+    <LibraryGate FullScreen="true">@Body</LibraryGate>
+</AuthGate>
 <ToastHost />

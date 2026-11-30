@@ -1,4 +1,5 @@
 @using System.Globalization
+@inject BookFileService Files
 @* Create (upload a PDF/EPUB) and Update (edit details / replace file) share this sheet. *@
 
 <Modal Show="Show" OnClose="OnClose" MaxWidth="sm:max-w-2xl"
@@ -10,7 +11,7 @@
             <div class="mx-auto w-28 sm:w-full">
                 <BookCover Book="Preview" Class="shadow-lift" />
                 <p class="mt-2.5 text-center text-[11px] text-muted">
-                    @(IsEdit && !string.IsNullOrWhiteSpace(Editing?.CoverUrl) ? "Cover from file" : "Cover preview")
+                    @(!string.IsNullOrWhiteSpace(Preview.CoverUrl) ? "Cover from file" : "Cover preview")
                 </p>
             </div>
 
@@ -23,16 +24,29 @@
                      @ondrop="() => _dragging = false">
 
                     <InputFile OnChange="OnFileChosen" accept=".pdf,.epub,application/pdf,application/epub+zip"
-                               class="absolute inset-0 z-10 size-full cursor-pointer opacity-0" aria-label="Choose a PDF or EPUB file" />
+                               disabled="@(_reading || _saving)"
+                               class="absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-wait" aria-label="Choose a PDF or EPUB file" />
 
-                    @if (_fileName is null)
+                    @if (_reading)
+                    {
+                        <div class="flex items-center gap-3 px-4 py-5">
+                            <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-white shadow-soft">
+                                <span class="size-5 animate-spin rounded-full border-2 border-sage-200 border-t-sage-500"></span>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-semibold">Reading your book…</p>
+                                <p class="text-xs text-muted">Finding the title, author and cover</p>
+                            </div>
+                        </div>
+                    }
+                    else if (_fileName is null)
                     {
                         <div class="flex flex-col items-center gap-2 px-4 py-7 text-center">
                             <span class="grid size-11 place-items-center rounded-2xl bg-white text-sage-600 shadow-soft">
                                 <Icon Name="upload" Class="size-5" />
                             </span>
                             <p class="text-sm font-semibold">@(IsEdit ? "Drop a new file to replace it" : "Drop your PDF or EPUB here")</p>
-                            <p class="text-xs text-muted">or <span class="font-semibold text-sage-600 underline decoration-sage-300 underline-offset-2">browse files</span> · up to 50 MB</p>
+                            <p class="text-xs text-muted">or <span class="font-semibold text-sage-600 underline decoration-sage-300 underline-offset-2">browse files</span> · up to @(BookFileService.MaxFileBytes / 1024 / 1024) MB</p>
                         </div>
                     }
                     else
@@ -99,10 +113,18 @@
         </div>
     </ChildContent>
     <Footer>
-        <button type="button" class="btn btn-ghost" @onclick="OnClose">Cancel</button>
-        <button type="button" class="btn btn-primary" @onclick="Save">
-            <Icon Name="@(IsEdit ? "check" : "sprout")" Class="size-4.5" />
-            @(IsEdit ? "Save changes" : "Plant book")
+        <button type="button" class="btn btn-ghost" disabled="@_saving" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-primary" disabled="@(_saving || _reading)" @onclick="Save">
+            @if (_saving)
+            {
+                <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                <span>@(_isNewFile ? "Uploading…" : "Saving…")</span>
+            }
+            else
+            {
+                <Icon Name="@(IsEdit ? "check" : "sprout")" Class="size-4.5" />
+                <span>@(IsEdit ? "Save changes" : "Plant book")</span>
+            }
         </button>
     </Footer>
 </Modal>
@@ -112,7 +134,8 @@
     /// <summary>The book being edited. Leave null to create a new one.</summary>
     [Parameter] public Book? Editing { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
-    [Parameter] public EventCallback<BookFormResult> OnSave { get; set; }
+    /// <summary>Saves the book. Throw LibraryException / BookFileException to show a message in the form.</summary>
+    [Parameter] public Func<BookFormResult, Task>? OnSave { get; set; }
 
     private bool IsEdit => Editing is not null;
 
@@ -121,18 +144,20 @@
     private string? _fileName;
     private long _fileSize;
     private BookFormat _format;
-    private bool _isNewFile, _autoFilled, _dragging;
+    private bool _isNewFile, _autoFilled, _dragging, _reading, _saving;
     private string? _error;
     private bool _wasShown;
 
-    // TODO (functionality phase): keep the IBrowserFile and upload it to storage on save.
-    private IBrowserFile? _file;
+    /// <summary>The chosen file, already read into memory with its title/author/cover.</summary>
+    private PickedBook? _picked;
 
     private Book Preview => new()
     {
         Title = _title,
         Author = _author,
-        CoverUrl = _isNewFile ? null : Editing?.CoverUrl
+        CoverUrl = _isNewFile
+            ? (_picked?.Details.CoverBase64 is { } b64 ? $"data:image/jpeg;base64,{b64}" : null)
+            : Editing?.CoverUrl
     };
 
     protected override void OnParametersSet()
@@ -150,44 +175,74 @@
         _fileName = Editing?.FileName;
         _fileSize = Editing?.FileSize ?? 0;
         _format = Editing?.Format ?? BookFormat.Pdf;
-        _file = null;
-        _isNewFile = _autoFilled = _dragging = false;
+        _picked = null;
+        _isNewFile = _autoFilled = _dragging = _reading = _saving = false;
         _error = null;
     }
 
-    private void OnFileChosen(InputFileChangeEventArgs e)
+    private async Task OnFileChosen(InputFileChangeEventArgs e)
     {
         _dragging = false;
         _error = null;
         var file = e.File;
-        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
 
-        if (ext is not (".pdf" or ".epub"))
+        if (BookFileService.DetectType(file.Name) is null)
         {
             _error = "Readr only reads PDF and EPUB files.";
             return;
         }
-        if (file.Size > 50 * 1024 * 1024)
+        if (file.Size > BookFileService.MaxFileBytes)
         {
-            _error = "That file is over 50 MB.";
+            _error = $"That file is over {BookFileService.MaxFileBytes / 1024 / 1024} MB.";
             return;
         }
 
-        _file = file;
-        _fileName = file.Name;
-        _fileSize = file.Size;
-        _format = ext == ".pdf" ? BookFormat.Pdf : BookFormat.Epub;
+        _reading = true;
+        StateHasChanged();
+        try
+        {
+            _picked = await Files.PickAsync(file);
+        }
+        catch (BookFileException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            _error = "That file couldn't be read. Try another copy.";
+            return;
+        }
+        finally
+        {
+            _reading = false;
+        }
+
+        _fileName = _picked.FileName;
+        _fileSize = _picked.Bytes.LongLength;
+        _format = _picked.FileType == "pdf" ? BookFormat.Pdf : BookFormat.Epub;
         _isNewFile = true;
 
-        // Auto-fill from the file name for now ("Title - Author.epub").
-        // Later: read EPUB metadata / PDF info + cover image.
+        // Prefer the title/author stored inside the file; fall back to the file name ("Title - Author.epub").
         if (!IsEdit || string.IsNullOrWhiteSpace(_title))
         {
-            var (title, author) = GuessFromFileName(file.Name);
-            _title = title;
-            if (string.IsNullOrWhiteSpace(_author)) _author = author;
+            var (guessTitle, guessAuthor) = GuessFromFileName(file.Name);
+            _title = UsefulTitle(_picked.Details.Title) ?? guessTitle;
+            if (string.IsNullOrWhiteSpace(_author)) _author = _picked.Details.Author ?? guessAuthor;
             _autoFilled = true;
         }
+    }
+
+    /// <summary>PDF titles are often junk like "Microsoft Word - draft3.docx" or "untitled".</summary>
+    private static string? UsefulTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        var t = title.Trim();
+        if (t.Length < 2 || t.Equals("untitled", StringComparison.OrdinalIgnoreCase)) return null;
+        if (t.StartsWith("Microsoft ", StringComparison.OrdinalIgnoreCase)) return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\.(docx?|pdf|epub|indd|tex|odt|rtf)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return null;
+        return t;
     }
 
     private void ToggleMood(string mood)
@@ -199,7 +254,8 @@
     {
         _error = null;
 
-        if (!IsEdit && _fileName is null) { _error = "Choose a PDF or EPUB file to plant."; return; }
+        if (_saving || _reading) return;
+        if (!IsEdit && _picked is null) { _error = "Choose a PDF or EPUB file to plant."; return; }
         if (string.IsNullOrWhiteSpace(_title)) { _error = "Give your book a title."; return; }
 
         string? link = null;
@@ -218,14 +274,31 @@
             link = uri.ToString();
         }
 
-        await OnSave.InvokeAsync(new BookFormResult(
-            _title.Trim(),
-            _author.Trim(),
-            link,
-            _moods.ToList(),
-            _isNewFile ? _fileName : null,
-            _fileSize,
-            _format));
+        if (OnSave is null) return;
+
+        _saving = true;
+        try
+        {
+            await OnSave(new BookFormResult(
+                _title.Trim(),
+                _author.Trim(),
+                link,
+                _moods.ToList(),
+                _isNewFile ? _picked : null));
+        }
+        catch (Exception ex) when (ex is LibraryException or BookFileException)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            _error = "Something went wrong while saving. Please try again.";
+        }
+        finally
+        {
+            _saving = false;
+        }
     }
 
     private static (string Title, string Author) GuessFromFileName(string fileName)

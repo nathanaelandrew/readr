@@ -1,0 +1,46 @@
+@implements IDisposable
+@inject LibraryService Library
+
+@* Loads the signed-in user's library once, then shows the page.
+   Used inside <AuthGate> in MainLayout and ReaderLayout. *@
+
+@if (Library.IsLoaded)
+{
+    @ChildContent
+}
+else if (Library.LoadError is not null)
+{
+    <div class="@(FullScreen ? "grid min-h-dvh place-items-center bg-sage-100 p-6" : "mt-10")">
+        <EmptyState IconName="info" Title="Your garden didn't load" Message="@Library.LoadError">
+            <button type="button" class="btn btn-primary" @onclick="Library.ReloadAsync">
+                <Icon Name="refresh" Class="size-4.5" /> Try again
+            </button>
+        </EmptyState>
+    </div>
+}
+else
+{
+    <div class="@(FullScreen ? "grid min-h-dvh place-items-center bg-sage-100" : "grid min-h-[50dvh] place-items-center")" role="status">
+        <div class="flex flex-col items-center gap-4 animate-pulse">
+            <span class="grid size-14 place-items-center rounded-2xl bg-sage-500 text-white shadow-lift">
+                <Icon Name="sprout" Class="size-7" />
+            </span>
+            <p class="text-sm text-muted">Watering your garden…</p>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Fill the whole screen while loading (for layouts without a sidebar).</summary>
+    [Parameter] public bool FullScreen { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Library.Changed += Refresh;
+        await Library.EnsureLoadedAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Library.Changed -= Refresh;
+}

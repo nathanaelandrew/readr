@@ -1,6 +1,6 @@
 @page "/read/{Id:guid}"
 @layout ReaderLayout
-@implements IDisposable
+@implements IAsyncDisposable
 @inject LibraryService Library
 @inject UiState Ui
 
@@ -18,19 +18,29 @@ else
     var t = Theme;
     <PageTitle>Reading @b.Title · Readr</PageTitle>
 
-    <div class="flex min-h-dvh flex-col transition-colors duration-300 @t.Root">
+    <div class="flex h-dvh flex-col overflow-hidden transition-colors duration-300 @t.Root">
 
         @* ---------- Top bar ---------- *@
-        <header class="sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-colors @t.Bar">
+        <header class="relative z-30 shrink-0 border-b pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-colors @t.Bar">
             <div class="mx-auto flex h-16 max-w-6xl items-center gap-1 px-2 sm:gap-2 sm:px-5">
                 <a href="book/@b.Id" class="icon-btn @t.IconBtn" aria-label="Back to book"><Icon Name="chevron-left" /></a>
 
                 <div class="min-w-0 flex-1 px-2 text-center">
                     <p class="truncate font-serif text-[15px] font-medium">@b.Title</p>
-                    <p class="truncate text-xs @t.Muted">Chapter @Chapter · @b.Author</p>
+                    <p class="truncate text-xs @t.Muted">
+                        @if (!string.IsNullOrWhiteSpace(b.Author))
+                        {
+                            <span>@b.Author</span>
+                        }
+                        @if (_location is { Label.Length: > 0 } loc)
+                        {
+                            <span>@(string.IsNullOrWhiteSpace(b.Author) ? "" : " · ")@loc.Label</span>
+                        }
+                    </p>
                 </div>
 
-                <button type="button" class="icon-btn @t.IconBtn @(IsBookmarked ? "text-peach-500!" : "")" aria-label="Bookmark this page" @onclick="ToggleBookmark">
+                <button type="button" class="icon-btn @t.IconBtn @(IsBookmarked ? "text-peach-500!" : "")" aria-label="Bookmark this page"
+                        disabled="@(_location is null)" @onclick="ToggleBookmark">
                     <Icon Name="bookmark" Filled="IsBookmarked" />
                 </button>
                 <button type="button" class="icon-btn @t.IconBtn @(_showSettings ? t.IconBtnActive : "")" aria-label="Reading settings" @onclick="() => { _showSettings = !_showSettings; }">
@@ -49,7 +59,7 @@ else
             @if (_showSettings)
             {
                 <div class="absolute top-[calc(100%+0.5rem)] right-3 z-40 w-[18rem] animate-pop rounded-3xl border border-sage-200 bg-white p-5 text-ink shadow-lift sm:right-5">
-                    <p class="eyebrow">Text size</p>
+                    <p class="eyebrow">@(b.Format == BookFormat.Pdf ? "Zoom" : "Text size")</p>
                     <div class="mt-2.5 flex items-center gap-3">
                         <button type="button" class="icon-btn size-9 bg-sage-50" aria-label="Smaller text" @onclick="() => _fontSize = Math.Max(15, _fontSize - 1)"><span class="font-serif text-sm">A</span></button>
                         <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-sage-100">
@@ -71,36 +81,49 @@ else
                             </button>
                         }
                     </div>
+
+                    <p class="mt-5 text-[11px] leading-relaxed text-muted">Tip: use ← → to turn pages. Select text to save it as a quote.</p>
                 </div>
             }
         </header>
 
-        <div class="flex flex-1">
+        <div class="flex min-h-0 flex-1">
             @* ---------- Page ---------- *@
-            <main class="min-w-0 flex-1 px-5 py-8 sm:px-8 sm:py-12" @onclick="() => _showSettings = false">
-                @if (_showPreviewBanner)
+            <main class="relative min-w-0 flex-1" @onclick="() => _showSettings = false">
+                @if (_fileError is not null)
                 {
-                    <div class="mx-auto mb-8 flex max-w-[40rem] items-start gap-3 rounded-2xl border border-sage-200 bg-white/80 px-4 py-3 text-sm text-ink">
-                        <Icon Name="info" Class="mt-0.5 size-4 text-sage-600" />
-                        <p class="flex-1 text-muted">Design preview: sample text is shown here. Your real @b.Format.ToString().ToUpperInvariant() will render in this space once the reader is connected.</p>
-                        <button type="button" class="text-muted hover:text-ink" aria-label="Dismiss" @onclick="() => _showPreviewBanner = false"><Icon Name="x" Class="size-4" /></button>
-                    </div>
-                }
-
-                @if (b.Format == BookFormat.Pdf)
-                {
-                    @* PDF: fixed pages (pdf.js canvas goes here later) *@
-                    <div class="mx-auto max-w-[46rem] rounded-md px-7 py-10 shadow-lift transition-colors sm:px-14 sm:py-16 @t.Paper">
-                        @PageContent
-                        <p class="mt-12 text-center text-xs @t.Muted">— @Page —</p>
+                    <div class="grid h-full place-items-center p-6">
+                        <EmptyState IconName="file" Title="This book won't open" Message="@_fileError">
+                            <a href="book/@b.Id" class="btn btn-primary">Back to book</a>
+                        </EmptyState>
                     </div>
                 }
                 else
                 {
-                    @* EPUB: reflowable text (epub.js rendition goes here later) *@
-                    <article class="mx-auto max-w-[38rem]">
-                        @PageContent
-                    </article>
+                    <ReaderView @ref="_reader"
+                                FileUrl="@_fileUrl"
+                                FileType="@(b.Format == BookFormat.Pdf ? "pdf" : "epub")"
+                                StartPosition="@_startPosition"
+                                Theme="@_theme"
+                                FontScale="@FontScale"
+                                OnRelocated="HandleRelocated"
+                                OnTextSelected="HandleSelection"
+                                OnLocationsReady="() => _locationsReady = true" />
+                }
+
+                @* "Save as quote" bar after selecting text *@
+                @if (_selection is { } sel)
+                {
+                    <div class="absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">
+                        <div class="flex max-w-xl animate-pop items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-lift">
+                            <Icon Name="quote" Class="size-4 shrink-0 text-peach-300" />
+                            <span class="line-clamp-1 min-w-0 flex-1 font-serif italic opacity-90">“@sel.Text”</span>
+                            <button type="button" class="btn btn-primary shrink-0 px-4! py-1.5!" @onclick="SaveQuote">Save quote</button>
+                            <button type="button" class="icon-btn size-8 shrink-0 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Dismiss" @onclick="() => _selection = null">
+                                <Icon Name="x" Class="size-4" />
+                            </button>
+                        </div>
+                    </div>
                 }
             </main>
 
@@ -109,7 +132,7 @@ else
             {
                 <div class="fixed inset-0 z-40 animate-fade-in bg-ink/30 backdrop-blur-[2px] lg:hidden" @onclick="() => _showNotes = false"></div>
                 <aside class="fixed inset-x-0 bottom-0 z-50 flex max-h-[80dvh] animate-sheet-up flex-col rounded-t-[28px] bg-sage-50 text-ink shadow-2xl
-                              lg:sticky lg:top-16 lg:z-20 lg:h-[calc(100dvh-4rem-4.5rem)] lg:max-h-none lg:w-[380px] lg:shrink-0 lg:animate-none lg:rounded-none lg:border-l lg:border-sage-200 lg:shadow-none">
+                              lg:static lg:z-20 lg:max-h-none lg:w-[380px] lg:shrink-0 lg:animate-none lg:rounded-none lg:border-l lg:border-sage-200 lg:shadow-none">
                     <div class="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-sage-200 lg:hidden"></div>
                     <div class="flex shrink-0 items-center justify-between px-5 pt-4 pb-3">
                         <div>
@@ -119,11 +142,11 @@ else
                         <button type="button" class="icon-btn" aria-label="Close notes" @onclick="() => _showNotes = false"><Icon Name="x" /></button>
                     </div>
                     <div class="flex-1 space-y-4 overflow-y-auto px-5 pb-6">
-                        <NoteComposer Book="b" CurrentPage="Page" />
+                        <NoteComposer Book="b" CurrentPage="@(b.HasPages ? (int?)b.CurrentPage : null)" />
                         @foreach (var note in b.Notes)
                         {
                             var n = note;
-                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
+                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNoteAsync(b, n.Id)" />
                         }
                     </div>
                 </aside>
@@ -133,27 +156,29 @@ else
         <PetalBurst Trigger="_burst" />
 
         @* ---------- Bottom bar ---------- *@
-        <footer class="sticky bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl transition-colors @t.Bar">
+        <footer class="relative z-30 shrink-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl transition-colors @t.Bar">
             <div class="mx-auto flex h-[4.5rem] max-w-3xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
-                <button type="button" class="icon-btn @t.IconBtn" aria-label="Previous page" disabled="@(Page <= 1)" @onclick="() => Turn(-1)">
+                <button type="button" class="icon-btn @t.IconBtn" aria-label="Previous page" disabled="@(!CanGoBack)" @onclick="() => Turn(-1)">
                     <Icon Name="chevron-left" />
                 </button>
 
                 <div class="min-w-0 flex-1">
-                    <input type="range" class="reader-range w-full cursor-pointer" min="1" max="@b.TotalPages" value="@Page"
-                           style="--fill:@(Percent(Page))%"
+                    <input type="range" class="reader-range w-full cursor-pointer disabled:cursor-default disabled:opacity-50"
+                           min="@SliderMin" max="@SliderMax" step="1" value="@SliderValue"
+                           disabled="@(!SliderEnabled)"
+                           style="--fill:@(SliderFill)%"
                            aria-label="Reading position"
                            @oninput="OnSlide" @onchange="OnSlideCommit" />
                     <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-medium @t.Muted">
-                        <span>Page @Page of @b.TotalPages</span>
+                        <span>@SliderLabel</span>
                         <span class="inline-flex items-center gap-1">
                             <Plant Stage="b.Stage" Rating="b.Rating" Class="-my-1 size-5" />
-                            @StageInfo.Label(b.Stage) · @Percent(Page)%
+                            @StageInfo.Label(b.Stage) · @b.ProgressPercent%
                         </span>
                     </div>
                 </div>
 
-                <button type="button" class="icon-btn @t.IconBtn" aria-label="Next page" disabled="@(Page >= b.TotalPages)" @onclick="() => Turn(1)">
+                <button type="button" class="icon-btn @t.IconBtn" aria-label="Next page" disabled="@(!CanGoForward)" @onclick="() => Turn(1)">
                     <Icon Name="chevron-right" />
                 </button>
             </div>
@@ -165,83 +190,93 @@ else
     [Parameter] public Guid Id { get; set; }
 
     private Book? _book;
-    private int _slidePage;              // live value while dragging the slider
-    private bool _sliding;
+    private Guid _openedId;
+    private ReaderView? _reader;
+    private string? _fileUrl, _fileError, _startPosition;
+    private ReaderLocation? _location;
+    private ReaderSelection? _selection;
+    private bool _locationsReady;
+    private double? _slideValue;          // live value while dragging the slider
+
     private int _fontSize = 19;
     private string _theme = "paper";
-    private bool _showSettings, _showNotes, _showPreviewBanner = true;
-    private readonly HashSet<int> _bookmarks = new();
+    private bool _showSettings, _showNotes;
+    private readonly HashSet<string> _bookmarks = new();
     private int _burst;
 
-    private int Page => _sliding ? _slidePage : Math.Max(1, _book?.CurrentPage ?? 1);
-    private int Chapter => Page / 18 + 1;
-    private bool IsBookmarked => _bookmarks.Contains(Page);
-    private int Percent(int page) => _book is null || _book.TotalPages == 0 ? 0 : (int)Math.Round(page * 100.0 / _book.TotalPages);
+    private bool IsPdf => _book?.Format == BookFormat.Pdf;
+    private int FontScale => (int)Math.Round(_fontSize * 100 / 19.0);
+    private bool IsBookmarked => _location is not null && _bookmarks.Contains(_location.Position);
 
-    private record ReaderTheme(string Key, string Label, string Swatch, string Root, string Bar, string Paper, string Muted, string IconBtn, string IconBtnActive);
+    // PDF: the slider is the page number. EPUB: it's the percentage (available once the book is measured).
+    private int CurrentPage => _location?.Page ?? Math.Max(1, _book?.CurrentPage ?? 1);
+    private int TotalPages => Math.Max(1, _location?.TotalPages ?? _book?.TotalPages ?? 1);
+    private double Percent => _location?.Percent ?? _book?.PercentRead ?? 0;
 
+    private int SliderMin => IsPdf ? 1 : 0;
+    private int SliderMax => IsPdf ? TotalPages : 100;
+    private double SliderValue => _slideValue ?? (IsPdf ? CurrentPage : Math.Round(Percent));
+    private bool SliderEnabled => _location is not null && (IsPdf || _locationsReady);
+    private double SliderFill => SliderMax == SliderMin ? 100 : (SliderValue - SliderMin) * 100 / (SliderMax - SliderMin);
+
+    private string SliderLabel => _location is null
+        ? "Opening…"
+        : IsPdf
+            ? $"Page {(int)SliderValue} of {TotalPages}"
+            : _locationsReady ? $"{(int)SliderValue}% through" : "Measuring the book…";
+
+    private bool CanGoBack => _location is not null && (!IsPdf || CurrentPage > 1);
+    private bool CanGoForward => _location is not null && (!IsPdf || CurrentPage < TotalPages);
+
+    private record ReaderTheme(string Key, string Label, string Swatch, string Root, string Bar, string Muted, string IconBtn, string IconBtnActive);
+
+    // Keys match the page themes in wwwroot/js/reader.js
     private static readonly ReaderTheme[] Themes =
     {
         new("paper", "Paper", "#FBFAF6",
-            "bg-[#FBFAF6] text-ink", "border-sage-200 bg-[#FBFAF6]/85", "bg-white text-ink", "text-muted", "", "bg-sage-100 text-ink"),
+            "bg-[#FBFAF6] text-ink", "border-sage-200 bg-[#FBFAF6]/85", "text-muted", "", "bg-sage-100 text-ink"),
         new("sage", "Sage", "#EEF2EA",
-            "bg-sage-100 text-ink", "border-sage-200 bg-sage-100/85", "bg-[#F8FAF6] text-ink", "text-muted", "hover:bg-sage-200", "bg-sage-200 text-ink"),
+            "bg-sage-100 text-ink", "border-sage-200 bg-sage-100/85", "text-muted", "hover:bg-sage-200", "bg-sage-200 text-ink"),
         new("night", "Night", "#1C241D",
-            "bg-[#1C241D] text-[#DCE5D8]", "border-white/10 bg-[#1C241D]/85", "bg-[#253026] text-[#DCE5D8]", "text-[#93A694]",
+            "bg-[#1C241D] text-[#DCE5D8]", "border-white/10 bg-[#1C241D]/85", "text-[#93A694]",
             "text-[#A9BBA9] hover:bg-white/10 hover:text-white", "bg-white/10 text-white"),
     };
 
     private ReaderTheme Theme => Themes.First(x => x.Key == _theme);
 
-    private RenderFragment PageContent => __builder =>
-    {
-        <p class="text-xs font-semibold tracking-[0.22em] uppercase @Theme.Muted">Chapter @Chapter</p>
-        <h2 class="mt-3 mb-8 font-serif text-3xl leading-tight font-medium sm:text-[2.1rem]">A Truth Universally Acknowledged</h2>
-        <div class="space-y-[1.1em] font-serif" style="font-size:@(_fontSize)px; line-height:1.78;">
-            @foreach (var paragraph in SampleText)
-            {
-                <p class="text-pretty">@paragraph</p>
-            }
-        </div>
-    };
+    protected override void OnInitialized() => Library.Changed += Refresh;
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
+        if (_openedId == Id) return;
+        _openedId = Id;
+
         _book = Library.Get(Id);
+        _fileUrl = _fileError = null;
+        _location = null;
+        _selection = null;
+        _locationsReady = false;
+        _bookmarks.Clear();
+        if (_book is null) return;
 
-        // Opening a seed starts the book: it sprouts.
-        if (_book is not null && _book.CurrentPage == 0)
+        _startPosition = _book.Position;
+        try
         {
-            Library.SetPage(_book, 1);
-            Ui.ShowToast("Your seed sprouted. Happy reading!");
+            _fileUrl = await Library.GetFileUrlAsync(_book);
+        }
+        catch (LibraryException ex)
+        {
+            _fileError = ex.Message;
         }
     }
 
-    private void Turn(int delta)
+    private void HandleRelocated(ReaderLocation location)
     {
+        _location = location;
+        _selection = null;
         if (_book is null) return;
-        Commit(Page + delta);
-    }
 
-    private void OnSlide(ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var p))
-        {
-            _sliding = true;
-            _slidePage = p;
-        }
-    }
-
-    private void OnSlideCommit(ChangeEventArgs e)
-    {
-        _sliding = false;
-        if (int.TryParse(e.Value?.ToString(), out var p)) Commit(p);
-    }
-
-    private void Commit(int page)
-    {
-        if (_book is null) return;
-        var before = Library.SetPage(_book, page);
+        var before = Library.ReportPosition(_book, location);
         var after = _book.Stage;
         if (after > before)
         {
@@ -250,35 +285,67 @@ else
             {
                 GrowthStage.Growing => "Halfway there. Your plant is growing!",
                 GrowthStage.Bloom => "Finished! It's in bloom. Rate it to fill the flower.",
-                _ => "Your seed sprouted."
+                _ => "Your seed sprouted. Happy reading!"
             }, after == GrowthStage.Bloom ? "star" : "sprout");
         }
     }
 
+    private void HandleSelection(ReaderSelection selection)
+    {
+        _selection = string.IsNullOrWhiteSpace(selection.Text) ? null : selection;
+    }
+
+    private async Task SaveQuote()
+    {
+        if (_book is null || _selection is not { } sel) return;
+        _selection = null;
+
+        var text = sel.Text.Length > 2000 ? sel.Text[..2000] + "…" : sel.Text;
+        var saved = await Library.AddNoteAsync(_book, NoteKind.Quote, text,
+            page: IsPdf ? CurrentPage : null,
+            label: string.IsNullOrWhiteSpace(sel.Label) ? null : sel.Label,
+            location: sel.Position);
+        if (saved) Ui.ShowToast("Quote tucked into the margin", "quote");
+    }
+
+    private async Task Turn(int delta)
+    {
+        if (_reader is null) return;
+        if (delta < 0) await _reader.PrevAsync();
+        else await _reader.NextAsync();
+    }
+
+    private void OnSlide(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var v))
+            _slideValue = v;
+    }
+
+    private async Task OnSlideCommit(ChangeEventArgs e)
+    {
+        if (_reader is not null &&
+            double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var v))
+        {
+            await _reader.GoToAsync(v);
+        }
+        _slideValue = null;
+    }
+
     private void ToggleBookmark()
     {
-        if (!_bookmarks.Remove(Page))
+        if (_location is null) return;
+        if (!_bookmarks.Remove(_location.Position))
         {
-            _bookmarks.Add(Page);
-            Ui.ShowToast($"Page {Page} bookmarked", "bookmark");
+            _bookmarks.Add(_location.Position);
+            Ui.ShowToast(IsPdf ? $"Page {CurrentPage} bookmarked" : "Page bookmarked", "bookmark");
         }
     }
 
-    // Public-domain sample (Pride and Prejudice, ch. 1) used only for the design preview.
-    private static readonly string[] SampleText =
-    {
-        "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",
-        "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters.",
-        "“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”",
-        "Mr. Bennet replied that he had not.",
-        "“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”",
-        "Mr. Bennet made no answer.",
-        "“Do you not want to know who has taken it?” cried his wife impatiently.",
-        "“You want to tell me, and I have no objection to hearing it.”",
-        "This was invitation enough.",
-    };
-
-    protected override void OnInitialized() => Library.Changed += Refresh;
     private void Refresh() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Library.Changed -= Refresh;
+
+    public async ValueTask DisposeAsync()
+    {
+        Library.Changed -= Refresh;
+        if (_book is not null) await Library.FlushProgressAsync(_book);   // save where you stopped
+    }
 }
