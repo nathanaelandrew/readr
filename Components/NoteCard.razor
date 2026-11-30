@@ -47,9 +47,9 @@
             <span class="flex-1"></span>
         }
         <span class="shrink-0 text-right">
-            @if (Note.Page is not null)
+            @if (Note.Where is { } place)
             {
-                <span>p. @Note.Page · </span>
+                <span>@place · </span>
             }
             @Note.CreatedAt.ToString("MMM d")
         </span>

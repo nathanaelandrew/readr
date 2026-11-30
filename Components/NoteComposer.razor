@@ -23,7 +23,7 @@
 
     <div class="mt-3 flex items-center justify-between gap-3">
         <p class="text-xs text-muted">Saved to this book's margin.</p>
-        <button type="button" class="btn btn-primary px-4! py-2!" disabled="@(string.IsNullOrWhiteSpace(_text))" @onclick="Save">
+        <button type="button" class="btn btn-primary px-4! py-2!" disabled="@(string.IsNullOrWhiteSpace(_text) || _saving)" @onclick="Save">
             <Icon Name="plus" Class="size-4" /> Add note
         </button>
     </div>
@@ -37,6 +37,7 @@
     private string _text = "";
     private int? _page;
     private int? _lastPageParam;
+    private bool _saving;
 
     protected override void OnParametersSet()
     {
@@ -48,11 +49,15 @@
         }
     }
 
-    private void Save()
+    private async Task Save()
     {
-        if (string.IsNullOrWhiteSpace(_text)) return;
-        Library.AddNote(Book, _kind, _text, _page is > 0 ? _page : null);
-        _text = "";
-        Ui.ShowToast("Tucked into the margin", "note");
+        if (string.IsNullOrWhiteSpace(_text) || _saving) return;
+        var text = _text;
+        _text = "";                // clear straight away; the note already shows in the list
+        _saving = true;
+        var saved = await Library.AddNoteAsync(Book, _kind, text, _page is > 0 ? _page : null);
+        _saving = false;
+        if (saved) Ui.ShowToast("Tucked into the margin", "note");
+        else _text = text;         // give the text back so nothing is lost
     }
 }

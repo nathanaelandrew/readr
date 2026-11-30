@@ -114,7 +114,7 @@ else
                     <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-sage-100">
                         <div class="h-full rounded-full bg-sage-500" style="width:@(b.ProgressPercent)%"></div>
                     </div>
-                    <p class="mt-1.5 text-xs text-muted">Page @b.CurrentPage of @b.TotalPages</p>
+                    <p class="mt-1.5 text-xs text-muted">@b.PositionLabel</p>
                 </div>
                 <div class="p-5">
                     <p class="eyebrow">File</p>
@@ -140,7 +140,7 @@ else
                     @foreach (var mood in Moods.All)
                     {
                         var m = mood;
-                        <MoodChip Mood="m" Selected="b.Moods.Contains(m.Name)" OnClick="() => Library.ToggleMood(b, m.Name)" />
+                        <MoodChip Mood="m" Selected="b.Moods.Contains(m.Name)" OnClick="() => Library.ToggleMoodAsync(b, m.Name)" />
                     }
                 </div>
             </div>
@@ -156,7 +156,7 @@ else
                 </div>
 
                 <div class="mt-4">
-                    <NoteComposer Book="b" CurrentPage="@(b.CurrentPage > 0 ? (int?)b.CurrentPage : null)" />
+                    <NoteComposer Book="b" CurrentPage="@(b.HasPages && b.CurrentPage > 0 ? (int?)b.CurrentPage : null)" />
                 </div>
 
                 @if (b.Notes.Count > 0)
@@ -165,7 +165,7 @@ else
                         @foreach (var note in b.Notes)
                         {
                             var n = note;
-                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
+                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNoteAsync(b, n.Id)" />
                         }
                     </div>
                 }
@@ -186,7 +186,7 @@ else
     <ConfirmDialog Show="_confirmDelete"
                    Title="Remove this book?"
                    Message="@($"“{b.Title}” will be removed from your library, along with its plant and {b.Notes.Count} margin note{(b.Notes.Count == 1 ? "" : "s")}. This can't be undone.")"
-                   ConfirmText="Remove book"
+                   ConfirmText="@(_deleting ? "Removing…" : "Remove book")"
                    OnCancel="() => _confirmDelete = false"
                    OnConfirm="Delete" />
 }
@@ -195,7 +195,7 @@ else
     [Parameter] public Guid Id { get; set; }
 
     private Book? _book;
-    private bool _editing, _confirmDelete;
+    private bool _editing, _confirmDelete, _deleting;
     private int _burst;
 
     private static readonly string[] RatingWords = { "", "Not for me", "It was okay", "Liked it", "Really liked it", "Loved it" };
@@ -209,29 +209,34 @@ else
         _ => "Continue"
     };
 
-    private void SetRating(int stars)
+    private async Task SetRating(int stars)
     {
         if (_book is null) return;
-        Library.Rate(_book, stars);
+        await Library.RateAsync(_book, stars);
         if (stars > 0 && _book.Stage == GrowthStage.Bloom)
             Ui.ShowToast(stars == 5 ? "A full bloom! ✿" : "Your bloom opened a little more", "star");
         if (stars == 5) _burst++;
     }
 
-    private void SaveEdit(BookFormResult form)
+    // Errors are shown inside the form, which stays open.
+    private async Task SaveEdit(BookFormResult form)
     {
         if (_book is null) return;
-        Library.Update(_book, form);
+        await Library.UpdateAsync(_book, form);
         _editing = false;
+        StateHasChanged();     // OnSave is a plain Func, so re-render ourselves to close the form
         Ui.ShowToast("Changes saved", "check");
     }
 
-    private void Delete()
+    private async Task Delete()
     {
-        if (_book is null) return;
+        if (_book is null || _deleting) return;
         var title = _book.Title;
+        _deleting = true;
+        var removed = await Library.DeleteAsync(_book.Id);
+        _deleting = false;
         _confirmDelete = false;
-        Library.Delete(_book.Id);
+        if (!removed) return;      // the library already showed what went wrong
         Ui.ShowToast($"“{title}” was removed", "trash");
         Nav.NavigateTo(Nav.BaseUri);
     }

@@ -29,7 +29,7 @@
     </div>
 
     <div class="mt-2 flex items-center justify-between gap-2">
-        <StarRating Value="Book.Rating" ValueChanged="@((int v) => Library.Rate(Book, v))" Size="sm" />
+        <StarRating Value="Book.Rating" ValueChanged="@((int v) => Library.RateAsync(Book, v))" Size="sm" />
         <span class="text-[11px] font-semibold @(Book.Stage == GrowthStage.Bloom ? "text-peach-600" : "text-muted")">
             @(Book.Stage is GrowthStage.Sprout or GrowthStage.Growing ? $"{Book.ProgressPercent}%" : Book.Status)
         </span>

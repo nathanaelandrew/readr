@@ -19,8 +19,6 @@
     <None Include="package.json" />
   </ItemGroup>
 
-  <!-- Rebuilds Tailwind on every build once you've run `npm install`.
-       Without node_modules the prebuilt wwwroot/css/app.css is used as-is. -->
   <Target Name="BuildTailwind" BeforeTargets="Build" Condition="Exists('node_modules')">
     <Exec Command="npm run css:build" />
   </Target>
