@@ -1,29 +1,135 @@
 using Readr.Models;
+using Readr.Services.Auth;
+using Readr.Services.Data;
+using Readr.Services.Reading;
+using Readr.Services.Storage;
 
 namespace Readr.Services;
 
+/// <summary>Shown to the user as-is when something can't be saved.</summary>
+public sealed class LibraryException(string message, Exception? inner = null) : Exception(message, inner);
+
 /// <summary>
-/// In-memory library for the design phase. Every method here maps 1:1 to a
-/// future database call (Create / Read / Update / Delete / Rate), so wiring a
-/// backend later only touches this class.
+/// The signed-in user's library. Books, notes and reading days are loaded once from Supabase
+/// and kept in memory, so pages can read them instantly. Every change is saved to the database:
+/// small ones (rating, moods, notes) update the screen first and undo themselves if saving fails.
 /// </summary>
 public class LibraryService
 {
-    private readonly List<Book> _books;
-    private readonly HashSet<DateOnly> _readingDays = new();
+    private readonly BookRepository _repo;
+    private readonly BookFileService _files;
+    private readonly AuthService _auth;
+    private readonly UiState _ui;
+
+    private List<Book> _books = new();
+    private HashSet<DateOnly> _readingDays = new();
+    private Task? _loading;
+    private Guid? _loadedFor;
+
+    private readonly Dictionary<Guid, CancellationTokenSource> _pendingSaves = new();
+    private readonly Dictionary<Guid, Func<Task>> _pendingSaveActions = new();
 
     public event Action? Changed;
 
-    public LibraryService()
+    public LibraryService(BookRepository repo, BookFileService files, AuthService auth, UiState ui)
     {
-        _books = SampleData.Books();
+        _repo = repo;
+        _files = files;
+        _auth = auth;
+        _ui = ui;
 
-        // Pretend we've read the last 6 days (but not yet today).
-        for (var i = 1; i <= 6; i++) _readingDays.Add(Today.AddDays(-i));
-        _readingDays.Add(Today.AddDays(-9));
+        // Someone signed out, or a different account signed in: forget the old library.
+        _auth.Changed += () =>
+        {
+            if (_auth.UserId != _loadedFor) Reset();
+        };
     }
 
-    // ---------- Read ----------
+    // =====================================================================
+    // Loading
+    // =====================================================================
+
+    public bool IsLoaded { get; private set; }
+    public string? LoadError { get; private set; }
+
+    /// <summary>Loads the library the first time it's needed. Safe to call from every page.</summary>
+    public Task EnsureLoadedAsync() => IsLoaded ? Task.CompletedTask : _loading ??= LoadAsync();
+
+    public Task ReloadAsync()
+    {
+        Reset();
+        return EnsureLoadedAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        LoadError = null;
+        try
+        {
+            var booksTask = _repo.GetBooksAsync();
+            var notesTask = _repo.GetNotesAsync();
+            var daysTask = _repo.GetReadingDaysAsync(60);
+            await Task.WhenAll(booksTask, notesTask, daysTask);
+
+            var notesByBook = notesTask.Result
+                .GroupBy(n => n.BookId)
+                .ToDictionary(g => g.Key, g => g.Select(ToNote).ToList());
+
+            _books = booksTask.Result
+                .Select(r => ToBook(r, notesByBook.GetValueOrDefault(r.Id) ?? new()))
+                .ToList();
+            _readingDays = daysTask.Result.ToHashSet();
+            _loadedFor = _auth.UserId;
+            IsLoaded = true;
+            Notify();
+
+            _ = LoadCoversAsync(_books);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            LoadError = "We couldn't load your library. Check your connection and try again.";
+            _loading = null;
+            Notify();
+        }
+    }
+
+    /// <summary>Covers are private files, so each one needs a signed link.</summary>
+    private async Task LoadCoversAsync(IEnumerable<Book> books)
+    {
+        var needing = books.Where(b => b.CoverPath is not null).ToList();
+        if (needing.Count == 0) return;
+        try
+        {
+            var urls = await _files.GetSignedUrlsAsync(needing.Select(b => b.CoverPath), seconds: 60 * 60 * 24 * 7);
+            foreach (var b in needing)
+                if (urls.TryGetValue(b.CoverPath!, out var url)) b.CoverUrl = url;
+            Notify();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Covers: {ex.Message}");   // the generated covers still show
+        }
+    }
+
+    private void Reset()
+    {
+        foreach (var cts in _pendingSaves.Values) cts.Cancel();
+        _pendingSaves.Clear();
+        _pendingSaveActions.Clear();
+        _books = new();
+        _readingDays = new();
+        _loading = null;
+        _loadedFor = null;
+        IsLoaded = false;
+        LoadError = null;
+        Notify();
+    }
+
+    // =====================================================================
+    // Read
+    // =====================================================================
+
     public IReadOnlyList<Book> Books => _books;
 
     public Book? Get(Guid id) => _books.FirstOrDefault(b => b.Id == id);
@@ -41,116 +147,433 @@ public class LibraryService
         .SelectMany(b => b.Notes.Select(n => (Book: b, Note: n)))
         .OrderByDescending(x => x.Note.CreatedAt);
 
-    // ---------- Create ----------
-    public Book Create(BookFormResult form)
+    /// <summary>A temporary link to the book's file, for the reader.</summary>
+    public async Task<string> GetFileUrlAsync(Book book)
     {
-        var book = new Book
-        {
-            Title = form.Title.Trim(),
-            Author = form.Author.Trim(),
-            Link = form.Link,
-            Moods = form.Moods.ToList(),
-            FileName = form.FileName ?? "",
-            FileSize = form.FileSize,
-            Format = form.Format,
-            TotalPages = EstimatePages(form.FileSize, form.Format),
-            AddedAt = DateTime.Now
-        };
-        _books.Insert(0, book);
-        Notify();
-        return book;
+        if (book.FilePath is null) throw new LibraryException("This book has no file. Edit it to upload one.");
+        try { return await _files.GetSignedUrlAsync(book.FilePath, seconds: 60 * 60 * 6); }
+        catch (Exception ex) { throw new LibraryException("We couldn't fetch the file. Check your connection and try again.", ex); }
     }
 
-    // ---------- Update ----------
-    public void Update(Book book, BookFormResult form)
-    {
-        book.Title = form.Title.Trim();
-        book.Author = form.Author.Trim();
-        book.Link = form.Link;
-        book.Moods = form.Moods.ToList();
+    // =====================================================================
+    // Create
+    // =====================================================================
 
-        if (form.FileName is not null) // file was replaced
+    public async Task<Book> CreateAsync(BookFormResult form)
+    {
+        var picked = form.File ?? throw new LibraryException("Choose a PDF or EPUB file to plant.");
+        var id = Guid.NewGuid();
+        string? filePath = null, coverPath = null;
+
+        try
         {
-            book.FileName = form.FileName;
-            book.FileSize = form.FileSize;
-            book.Format = form.Format;
-            book.TotalPages = EstimatePages(form.FileSize, form.Format);
-            book.CurrentPage = Math.Min(book.CurrentPage, book.TotalPages);
+            filePath = await _files.UploadBookAsync(id, picked);
+            coverPath = await TryUploadCoverAsync(id, picked);
+
+            var row = new BookRow
+            {
+                Id = id,
+                Title = form.Title.Trim(),
+                Author = NullIfEmpty(form.Author),
+                Link = form.Link,
+                Moods = form.Moods.ToList(),
+                FilePath = filePath,
+                FileType = picked.FileType,
+                FileName = picked.FileName,
+                FileSize = picked.Bytes.LongLength,
+                CoverPath = coverPath,
+                TotalPages = picked.Details.PageCount,
+            };
+            row = await _repo.InsertBookAsync(row);
+
+            var book = ToBook(row, new());
+            book.CoverUrl = DataUrl(picked);
+            _books.Insert(0, book);
+            Notify();
+            return book;
         }
-        Notify();
+        catch (Exception ex)
+        {
+            await _files.RemoveAsync(filePath, coverPath);   // don't leave orphaned files behind
+            throw ex is BookFileException or LibraryException
+                ? ex
+                : new LibraryException("We couldn't save your book. Check your connection and try again.", ex);
+        }
     }
 
-    public void ToggleMood(Book book, string mood)
+    // =====================================================================
+    // Update
+    // =====================================================================
+
+    public async Task UpdateAsync(Book book, BookFormResult form)
     {
+        var picked = form.File;
+        string? newFile = null, newCover = null;
+
+        try
+        {
+            if (picked is not null)
+            {
+                newFile = await _files.UploadBookAsync(book.Id, picked);
+                newCover = await TryUploadCoverAsync(book.Id, picked);
+            }
+
+            var row = ToRow(book);
+            row.Title = form.Title.Trim();
+            row.Author = NullIfEmpty(form.Author);
+            row.Link = form.Link;
+            row.Moods = form.Moods.ToList();
+
+            if (picked is not null)
+            {
+                row.FilePath = newFile;
+                row.FileType = picked.FileType;
+                row.FileName = picked.FileName;
+                row.FileSize = picked.Bytes.LongLength;
+                row.CoverPath = newCover;
+                row.TotalPages = picked.Details.PageCount;
+
+                // A new file: keep the page if it still exists, otherwise start over
+                var samePdfPage = picked.FileType == "pdf" && book.Format == BookFormat.Pdf
+                                  && book.CurrentPage <= picked.Details.PageCount;
+                row.Position = samePdfPage ? book.Position : null;
+                row.Progress = samePdfPage && picked.Details.PageCount > 0
+                    ? (float)(book.CurrentPage * 100.0 / picked.Details.PageCount)
+                    : 0;
+            }
+
+            await _repo.UpdateBookAsync(row);
+
+            var oldFile = book.FilePath;
+            var oldCover = book.CoverPath;
+            Apply(book, row);
+            if (picked is not null)
+            {
+                book.CoverUrl = DataUrl(picked);
+                await _files.RemoveAsync(oldFile, oldCover);
+            }
+            Notify();
+        }
+        catch (Exception ex)
+        {
+            await _files.RemoveAsync(newFile, newCover);
+            throw ex is BookFileException or LibraryException
+                ? ex
+                : new LibraryException("We couldn't save your changes. Check your connection and try again.", ex);
+        }
+    }
+
+    public async Task ToggleMoodAsync(Book book, string mood)
+    {
+        var before = book.Moods.ToList();
         if (!book.Moods.Remove(mood)) book.Moods.Add(mood);
         Notify();
+
+        await SaveOrUndo(() => _repo.SetMoodsAsync(book.Id, book.Moods.ToList()),
+                         undo: () => book.Moods = before,
+                         "Couldn't update the mood shelf");
     }
 
-    /// <summary>Moves the bookmark and records today as a reading day. Returns the stage before the change.</summary>
-    public GrowthStage SetPage(Book book, int page)
+    // =====================================================================
+    // Reading progress (called by the reader on every page turn)
+    // =====================================================================
+
+    /// <summary>
+    /// Moves the bookmark to where the reader is now. Updates the screen at once and saves
+    /// to the database a moment later (so flipping quickly doesn't send a request per page).
+    /// Returns the growth stage before the change, for the "your plant grew" toasts.
+    /// </summary>
+    public GrowthStage ReportPosition(Book book, ReaderLocation location)
     {
         var before = book.Stage;
-        book.CurrentPage = Math.Clamp(page, 0, book.TotalPages);
+
+        book.Position = location.Position;
+        if (book.Format == BookFormat.Pdf)
+        {
+            book.TotalPages = Math.Max(location.TotalPages, 1);
+            book.CurrentPage = Math.Clamp(location.Page, 1, book.TotalPages);
+        }
+        else if (location.Percent is double pct)
+        {
+            book.PercentRead = Math.Clamp(pct, 0, 100);
+        }
+
+        // Opening a seed starts the book: it sprouts.
+        if (book.Progress <= 0) book.PercentRead = Math.Max(book.PercentRead, 0.5);
+
         book.LastReadAt = DateTime.Now;
-        _readingDays.Add(Today);
+        MarkReadToday();
         Notify();
+
+        QueueProgressSave(book);
         return before;
     }
 
-    // ---------- Rate ----------
-    public void Rate(Book book, int stars)
+    /// <summary>Saves any waiting progress right away (call when leaving the reader).</summary>
+    public async Task FlushProgressAsync(Book book)
     {
+        if (_pendingSaves.Remove(book.Id, out var cts)) cts.Cancel();
+        if (_pendingSaveActions.Remove(book.Id, out var save)) await save();
+    }
+
+    private void QueueProgressSave(Book book)
+    {
+        if (_pendingSaves.Remove(book.Id, out var previous)) previous.Cancel();
+        var cts = new CancellationTokenSource();
+        _pendingSaves[book.Id] = cts;
+
+        // Capture the values now; the book keeps changing while we wait
+        var id = book.Id;
+        var position = book.Position;
+        var percent = book.Progress * 100;
+        var pages = book.TotalPages;
+        Func<Task> save = async () =>
+        {
+            try { await _repo.SaveProgressAsync(id, position, percent, pages); }
+            catch (Exception ex) { Console.Error.WriteLine($"Progress not saved: {ex.Message}"); }
+        };
+        _pendingSaveActions[id] = save;
+
+        _ = Task.Delay(1200, cts.Token).ContinueWith(async t =>
+        {
+            if (t.IsCanceled) return;
+            _pendingSaves.Remove(id);
+            if (_pendingSaveActions.Remove(id, out var action)) await action();
+        }, TaskScheduler.Default);
+    }
+
+    // =====================================================================
+    // Rate
+    // =====================================================================
+
+    /// <param name="stars">1–5, or 0 to clear the rating.</param>
+    public async Task RateAsync(Book book, int stars)
+    {
+        var before = book.Rating;
         book.Rating = Math.Clamp(stars, 0, 5);
         Notify();
+
+        await SaveOrUndo(() => _repo.SetRatingAsync(book.Id, book.Rating == 0 ? null : book.Rating),
+                         undo: () => book.Rating = before,
+                         "Couldn't save your rating");
     }
 
-    // ---------- Delete ----------
-    public void Delete(Guid id)
+    // =====================================================================
+    // Delete
+    // =====================================================================
+
+    /// <summary>Removes the book, its notes and its files. Returns false (and shows a message) if it failed.</summary>
+    public async Task<bool> DeleteAsync(Guid id)
     {
-        _books.RemoveAll(b => b.Id == id);
+        var book = Get(id);
+        if (book is null) return true;
+
+        if (_pendingSaves.Remove(id, out var cts)) cts.Cancel();
+        _pendingSaveActions.Remove(id);
+
+        try
+        {
+            await _repo.DeleteBookAsync(id);       // notes go with it (on delete cascade)
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            _ui.ShowToast("Couldn't remove the book. Check your connection.", "info");
+            return false;
+        }
+
+        _books.Remove(book);
         Notify();
+        await _files.RemoveAsync(book.FilePath, book.CoverPath);
+        return true;
     }
 
-    // ---------- Margin notes ----------
-    public void AddNote(Book book, NoteKind kind, string text, int? page)
+    // =====================================================================
+    // Margin notes
+    // =====================================================================
+
+    /// <param name="page">PDF page number, if known.</param>
+    /// <param name="label">Where it was saved, e.g. "37%" for EPUBs. Defaults to "p. {page}".</param>
+    /// <param name="location">Exact spot (EPUB CFI). Defaults to the page number.</param>
+    public async Task<bool> AddNoteAsync(Book book, NoteKind kind, string text, int? page, string? label = null, string? location = null)
     {
-        book.Notes.Insert(0, new MarginNote { Kind = kind, Text = text.Trim(), Page = page });
+        var note = new MarginNote
+        {
+            Kind = kind,
+            Text = text.Trim(),
+            Page = page,
+            Label = label ?? (page is int p ? $"p. {p}" : null),
+            CreatedAt = DateTime.Now
+        };
+        if (note.Text.Length == 0) return false;
+
+        book.Notes.Insert(0, note);
         Notify();
+
+        return await SaveOrUndo(async () =>
+            {
+                await _repo.AddNoteAsync(new NoteRow
+                {
+                    Id = note.Id,
+                    BookId = book.Id,
+                    Kind = kind == NoteKind.Quote ? "quote" : "thought",
+                    Body = note.Text,
+                    Location = location ?? page?.ToString(),
+                    PageLabel = note.Label
+                });
+            },
+            undo: () => book.Notes.Remove(note),
+            "Couldn't save your note");
     }
 
-    public void DeleteNote(Book book, Guid noteId)
+    public async Task DeleteNoteAsync(Book book, Guid noteId)
     {
-        book.Notes.RemoveAll(n => n.Id == noteId);
+        var note = book.Notes.FirstOrDefault(n => n.Id == noteId);
+        if (note is null) return;
+        var index = book.Notes.IndexOf(note);
+
+        book.Notes.Remove(note);
         Notify();
+
+        await SaveOrUndo(() => _repo.DeleteNoteAsync(noteId),
+                         undo: () => book.Notes.Insert(Math.Min(index, book.Notes.Count), note),
+                         "Couldn't delete the note");
     }
 
-    // ---------- Reading streak ----------
+    // =====================================================================
+    // Reading streak
+    // =====================================================================
+
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
     public bool ReadToday => _readingDays.Contains(Today);
 
-    public int Streak
-    {
-        get
-        {
-            var day = ReadToday ? Today : Today.AddDays(-1);
-            var count = 0;
-            while (_readingDays.Contains(day)) { count++; day = day.AddDays(-1); }
-            return count;
-        }
-    }
+    public int Streak => BookRepository.CalculateStreak(_readingDays, Today);
 
     public IReadOnlyList<(DateOnly Day, bool Read)> LastSevenDays => Enumerable.Range(0, 7)
         .Select(i => Today.AddDays(i - 6))
         .Select(d => (Day: d, Read: _readingDays.Contains(d)))
         .ToList();
 
-    // Placeholder until pdf.js / epub.js report the real page count.
-    private static int EstimatePages(long bytes, BookFormat format)
+    private void MarkReadToday()
     {
-        var perPage = format == BookFormat.Pdf ? 40_000 : 3_000;
-        return (int)Math.Clamp(bytes / perPage, 60, 900);
+        if (!_readingDays.Add(Today)) return;
+
+        _ = Task.Run(async () =>
+        {
+            try { await _repo.LogReadingDayAsync(LocalTimeZone()); }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Reading day not saved: {ex.Message}");
+                _readingDays.Remove(Today);   // try again on the next page turn
+            }
+        });
     }
+
+    /// <summary>The browser's time zone (e.g. "Asia/Manila"), so "today" matches the user's day.</summary>
+    private static string LocalTimeZone()
+    {
+        var id = TimeZoneInfo.Local.Id;
+        return id.Contains('/') || id == "UTC" ? id : "UTC";
+    }
+
+    // =====================================================================
+    // Helpers
+    // =====================================================================
+
+    private async Task<bool> SaveOrUndo(Func<Task> save, Action undo, string failMessage)
+    {
+        try
+        {
+            await save();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            undo();
+            Notify();
+            _ui.ShowToast($"{failMessage}. Check your connection.", "info");
+            return false;
+        }
+    }
+
+    private async Task<string?> TryUploadCoverAsync(Guid bookId, PickedBook picked)
+    {
+        if (picked.CoverJpeg is not { } jpeg) return null;
+        try { return await _files.UploadCoverAsync(bookId, jpeg); }
+        catch { return null; }   // a cover is nice to have; the book still saves without one
+    }
+
+    private static string? DataUrl(PickedBook picked) =>
+        picked.Details.CoverBase64 is { } b64 ? $"data:image/jpeg;base64,{b64}" : null;
+
+    private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static Book ToBook(BookRow r, List<MarginNote> notes)
+    {
+        var book = new Book { Id = r.Id, Notes = notes };
+        Apply(book, r);
+        book.Rating = r.Rating ?? 0;
+        book.AddedAt = r.CreatedAt.ToLocalTime();
+        book.LastReadAt = r.LastReadAt?.ToLocalTime();
+        return book;
+    }
+
+    /// <summary>Copies the editable columns of a row onto a book.</summary>
+    private static void Apply(Book book, BookRow r)
+    {
+        book.Title = r.Title;
+        book.Author = r.Author ?? "";
+        book.Link = r.Link;
+        book.Moods = r.Moods?.ToList() ?? new();
+        book.Format = r.FileType == "epub" ? BookFormat.Epub : BookFormat.Pdf;
+        book.FilePath = r.FilePath;
+        book.FileName = r.FileName ?? "";
+        book.FileSize = r.FileSize;
+        book.CoverPath = r.CoverPath;
+        book.Position = r.Position;
+        book.TotalPages = r.TotalPages;
+
+        if (book.Format == BookFormat.Pdf)
+        {
+            book.CurrentPage = int.TryParse(r.Position, out var page) ? page : 0;
+            book.PercentRead = 0;
+        }
+        else
+        {
+            book.CurrentPage = 0;
+            book.PercentRead = r.Progress;
+        }
+    }
+
+    private static BookRow ToRow(Book b) => new()
+    {
+        Id = b.Id,
+        Title = b.Title,
+        Author = NullIfEmpty(b.Author),
+        Link = b.Link,
+        Moods = b.Moods.ToList(),
+        FilePath = b.FilePath,
+        FileType = b.Format == BookFormat.Epub ? "epub" : "pdf",
+        FileName = b.FileName,
+        FileSize = b.FileSize,
+        CoverPath = b.CoverPath,
+        TotalPages = b.TotalPages,
+        Position = b.Position,
+        Progress = (float)(b.Progress * 100),
+        Rating = b.Rating == 0 ? null : (short)b.Rating,
+    };
+
+    private static MarginNote ToNote(NoteRow r) => new()
+    {
+        Id = r.Id,
+        Kind = r.Kind == "quote" ? NoteKind.Quote : NoteKind.Thought,
+        Text = r.Body,
+        Page = int.TryParse(r.Location, out var p) ? p : null,
+        Label = r.PageLabel,
+        CreatedAt = r.CreatedAt.ToLocalTime()
+    };
 
     private void Notify() => Changed?.Invoke();
 }
