@@ -1,80 +1,74 @@
 # Readr 🌱
 
 A calm reading app where every book you upload is planted as a seed and grows as you read.
-Built with **Blazor WebAssembly (.NET 10)** + **Tailwind CSS v4**.
+Built with **Blazor WebAssembly (.NET 10)**, **Tailwind CSS v4** and **Supabase**
+(database, sign-in and file storage).
 
-> **Phase 1: UI/UX.** All screens are interactive but run on in-memory sample data
-> (`Services/SampleData.cs`). Changes reset when you refresh. Storage, real file
-> rendering and metadata extraction come in phase 2.
+## First-time setup
 
-## Run it
+### 1. Supabase
 
-```bash
-dotnet run            # http://localhost:5180
-```
+1. **Run the schema.** Supabase dashboard → **SQL Editor** → New query → paste all of
+   [`supabase/schema.sql`](supabase/schema.sql) → **Run**. The script is safe to run again.
+2. **Copy your keys.** Put the **Project URL** and the **Publishable key** (`sb_publishable_…`)
+   into [`wwwroot/appsettings.json`](wwwroot/appsettings.json).
+   Never put the **secret** / `service_role` key there: everything in `wwwroot` is public.
+3. **Email sign-up.** **Authentication → Sign In / Providers → Email**: turn **Confirm email** off
+   for a demo so new accounts can sign in straight away.
+4. **URLs.** **Authentication → URL Configuration**: set the **Site URL** to your deployed address and add
+   `http://localhost:5180/**` to **Redirect URLs**.
 
-The compiled stylesheet (`wwwroot/css/app.css`) is already included, so that's all you need.
-
-### Editing styles
-
-Tailwind compiles from `Styles/app.css`. After the first `npm install`, every `dotnet build`
-rebuilds the CSS automatically. While designing, keep a watcher open in a second terminal:
+### 2. Run it
 
 ```bash
 npm install
-npm run css:watch
-dotnet watch
+dotnet run            # http://localhost:5180
 ```
-
-> Using .NET 8 or 9? Change `net10.0` in `Readr.csproj` to `net8.0`/`net9.0` and the two
-> package versions to `8.0.*`/`9.0.*`.
 
 ## Features
 
 | Requirement | Where |
 |---|---|
-| **Create**: upload PDF/EPUB, auto-fill title (and author from `Title - Author.epub`), optional link, moods | `Components/BookFormModal.razor` (opened from the sidebar / ＋ button) |
-| **Read**: bookshelf, plus a built-in reader with page slider, text size and 3 page themes | `Pages/Library.razor`, `Pages/Reader.razor` |
-| **Update**: edit title, author or link, replace the file, tag moods | Book page → ✏️ |
-| **Delete**: with a confirmation pop-up | Book page → 🗑 |
-| **Rate**: 1–5 stars (tap the same star again to clear) | Book cards, book page |
+| **Create**: upload a PDF/EPUB; title, author and cover are read from the file; optional link, moods | `Components/BookFormModal.razor` → `LibraryService.CreateAsync` |
+| **Read**: shelf + garden views, search, sort, mood filters, and a real PDF/EPUB reader | `Pages/Home.razor`, `Pages/Reader.razor` |
+| **Update**: edit title, author or link, replace the file, tag moods | Book page → ✏️ → `LibraryService.UpdateAsync` |
+| **Delete**: with a confirmation pop-up; removes notes and files too | Book page → 🗑 → `LibraryService.DeleteAsync` |
+| **Rate**: 1–5 stars (tap the same star again to clear) | Book cards, book page → `LibraryService.RateAsync` |
+| **Accounts**: email + password; each user only sees their own books | `Pages/Login.razor`, Row Level Security in `supabase/schema.sql` |
 | **Reading garden**: Seed → Sprout → Growing → Bloom; rating sets how full the bloom is | `Components/Plant.razor`, `/garden` |
-| **Margin notes**: quotes and thoughts per book, plus a notes wall | `NoteComposer`, `NoteCard`, `Pages/Notes.razor` |
-| **Mood shelves**: tag and filter | Chips on the shelf, sidebar links (`/?mood=Cozy`) |
+| **Margin notes**: quotes and thoughts; select text in the reader to save a quote | `NoteComposer`, `NoteCard`, `Pages/Notes.razor` |
 | **Reading streak**: consecutive days read, last 7 days | `Components/StreakCard.razor` |
 
-Growth stages come from progress: 0% Seed, >0% Sprout, ≥50% Growing, 100% Bloom.
-Opening a seed in the reader moves it to page 1, so it sprouts.
+## How data flows
+
+```
+Pages / Components
+      │  read Library.Books (in memory) · call Library.*Async to change things
+      ▼
+LibraryService ── loads once after sign-in, keeps everything in memory, saves each change
+      ├── BookRepository  → Supabase database (books, margin_notes, reading_days)
+      └── BookFileService → Supabase Storage  (books/<user id>/<book id>/…)
+Reader.razor → ReaderView.razor → wwwroot/js/reader.js (pdf.js + epub.js)
+```
 
 ## Project layout
 
 ```
-Models/       Book, MarginNote, Moods, StageInfo
-Services/     LibraryService (all CRUD + rate + streak), SampleData, UiState (toasts, add sheet)
-Layout/       MainLayout (sidebar / mobile tab bar), ReaderLayout (distraction-free)
-Pages/        Library (shelf + garden), BookDetails, Reader, Notes
-Components/   BookCard, BookCover, Plant, GardenPlot, StarRating, StreakCard,
-              NoteCard, NoteComposer, BookFormModal, Modal, ConfirmDialog, ...
-Styles/       app.css (theme tokens + component classes; source for Tailwind)
+Models/            Book, MarginNote, Moods, StageInfo
+Services/          LibraryService (all CRUD + rate + progress + streak), UiState (toasts)
+Services/Auth/     AuthService (sign up / in / out), BrowserSessionHandler (stay signed in)
+Services/Data/     BookRepository (every database call), Rows (table classes)
+Services/Storage/  BookFileService (read, upload, sign, delete files)
+Services/Reading/  ReaderInterop (C# ↔ reader.js)
+Layout/            MainLayout, ReaderLayout, AuthLayout
+Pages/             Home (shelf + garden), BookDetails, Reader, Notes, Login
+Components/        AuthGate, LibraryGate, AccountMenu, ReaderView, BookCard, Plant, ...
+supabase/          schema.sql (tables, security rules, storage bucket)
+wwwroot/js/        reader.js (pdf.js + epub.js), readr.js (motion effects)
 ```
 
-## Theme: "Sage calm"
+## Limits
 
-| Token | Hex | Use |
-|---|---|---|
-| `sage-100` | `#EEF2EA` | page background |
-| `white` | `#FFFFFF` | cards |
-| `sage-200` | `#D5E0D2` | card borders |
-| `sage-500` | `#7A9E7E` | primary buttons, highlights |
-| `peach-500` | `#D98F6B` | stars, blooms |
-| `ink` | `#2F3E30` | text |
-| `muted` | `#6E806F` | secondary text |
-
-Fonts: Fraunces (headings, reading text) and Plus Jakarta Sans (UI).
-
-## Next (phase 2)
-
-- Persist books, notes and the streak. Every method in `LibraryService` maps to one database call.
-- Store the uploaded files and render them: **pdf.js** for PDF and **epub.js** for EPUB, in the slot marked in `Reader.razor`.
-- Read real EPUB/PDF metadata and cover images on upload.
-- Select text in the reader to save it as a quote.
+- 50 MB per file and 1 GB total storage on Supabase's free plan.
+- Supabase pauses free projects after a week with no activity. Open the app before you present.
+- pdf.js and epub.js load from jsDelivr the first time a book is opened, so that needs internet.
