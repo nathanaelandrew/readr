@@ -1,0 +1,140 @@
+@implements IAsyncDisposable
+@inject ReaderInterop Interop
+
+<div class="relative h-full w-full">
+    <div @ref="_host" class="h-full w-full"></div>
+
+    @if (_state == State.Loading)
+    {
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-sage-100/60 backdrop-blur-[1px]">
+            <div class="h-8 w-8 animate-spin rounded-full border-2 border-sage-200 border-t-sage-500"></div>
+            <p class="text-sm text-muted">Opening your book…</p>
+        </div>
+    }
+    else if (_state == State.Failed)
+    {
+        <div class="absolute inset-0 flex items-center justify-center p-6">
+            <div class="max-w-sm rounded-2xl border border-sage-200 bg-white p-6 text-center shadow-sm">
+                <p class="text-3xl">🥀</p>
+                <p class="mt-2 font-semibold text-ink">This book didn't open</p>
+                <p class="mt-1 text-sm text-muted">@_error</p>
+                <button class="mt-4 rounded-full bg-sage-500 px-4 py-2 text-sm font-medium text-white hover:bg-sage-500/90"
+                        @onclick="OpenAsync">Try again</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>A signed URL for the file.</summary>
+    [Parameter, EditorRequired] public string? FileUrl { get; set; }
+    /// <summary>"pdf" or "epub".</summary>
+    [Parameter, EditorRequired] public string? FileType { get; set; }
+    /// <summary>Saved position to resume from (Book.Position).</summary>
+    [Parameter] public string? StartPosition { get; set; }
+    /// <summary>"paper", "sage" or "night" (same keys as the reader settings).</summary>
+    [Parameter] public string Theme { get; set; } = "paper";
+    /// <summary>Text size in percent. 100 = normal. For PDFs this is the zoom.</summary>
+    [Parameter] public int FontScale { get; set; } = 100;
+
+    [Parameter] public EventCallback<ReaderReady> OnReady { get; set; }
+    [Parameter] public EventCallback<ReaderLocation> OnRelocated { get; set; }
+    [Parameter] public EventCallback<ReaderSelection> OnTextSelected { get; set; }
+    /// <summary>EPUB only: percentages (and GoToAsync) work from this point on.</summary>
+    [Parameter] public EventCallback OnLocationsReady { get; set; }
+
+    private enum State { Loading, Ready, Failed }
+
+    private ElementReference _host;
+    private IJSObjectReference? _reader;
+    private DotNetObjectReference<ReaderView>? _self;
+    private State _state = State.Loading;
+    private string? _error;
+    private string? _openedUrl;
+    private string _appliedTheme = "";
+    private int _appliedScale;
+    private bool _rendered;
+
+    public async Task NextAsync()  { if (_reader is not null) await _reader.InvokeVoidAsync("next"); }
+    public async Task PrevAsync()  { if (_reader is not null) await _reader.InvokeVoidAsync("prev"); }
+    public async Task GoToAsync(double value) { if (_reader is not null) await _reader.InvokeVoidAsync("goTo", value); }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _rendered = true;
+            await OpenAsync();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_rendered) return;
+
+        if (FileUrl != _openedUrl)
+        {
+            await OpenAsync();
+        }
+        else if (_reader is not null && (Theme != _appliedTheme || FontScale != _appliedScale))
+        {
+            _appliedTheme = Theme;
+            _appliedScale = FontScale;
+            await _reader.InvokeVoidAsync("setAppearance", Theme, FontScale);
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        if (string.IsNullOrEmpty(FileUrl) || string.IsNullOrEmpty(FileType)) return;
+
+        await CloseAsync();
+        _state = State.Loading;
+        _openedUrl = FileUrl;
+        StateHasChanged();
+
+        try
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            _reader = await Interop.OpenAsync(_host, _self, FileType, FileUrl, StartPosition, Theme, FontScale);
+            _appliedTheme = Theme;
+            _appliedScale = FontScale;
+            _state = State.Ready;
+        }
+        catch (JSException ex)
+        {
+            _state = State.Failed;
+            _error = ex.Message.Contains("Download failed")
+                ? "The file couldn't be downloaded. Check your connection, then try again."
+                : "The file may be damaged or in a format we can't read.";
+            Console.Error.WriteLine(ex);
+        }
+        StateHasChanged();
+    }
+
+    private async Task CloseAsync()
+    {
+        if (_reader is null) return;
+        try
+        {
+            await _reader.InvokeVoidAsync("destroy");
+            await _reader.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        _reader = null;
+    }
+
+    // ---- called from reader.js ----
+
+    [JSInvokable("OnReady")]          public Task JsReady(ReaderReady info) => OnReady.InvokeAsync(info);
+    [JSInvokable("OnRelocated")]      public Task JsRelocated(ReaderLocation location) => OnRelocated.InvokeAsync(location);
+    [JSInvokable("OnTextSelected")]   public Task JsTextSelected(ReaderSelection selection) => OnTextSelected.InvokeAsync(selection);
+    [JSInvokable("OnLocationsReady")] public Task JsLocationsReady() => OnLocationsReady.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        await CloseAsync();
+        _self?.Dispose();
+    }
+}

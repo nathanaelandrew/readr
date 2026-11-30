@@ -1,0 +1,96 @@
+/* Readr reader surface (PDF + EPUB). Plain CSS, linked from index.html. */
+
+.readr-reader {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    transition: background-color 200ms ease;
+  }
+  
+  /* ---------- PDF ---------- */
+  
+  .readr-pdf-scroller {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    padding: 16px;
+    overscroll-behavior: contain;
+  }
+  
+  .readr-pdf-page {
+    position: relative;
+    margin: 0 auto;   /* centred, but still scrollable to the left edge when zoomed in */
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgb(47 62 48 / 0.08), 0 8px 24px rgb(47 62 48 / 0.10);
+  }
+  
+  .readr-pdf-page canvas {
+    display: block;
+    transition: filter 200ms ease;
+  }
+  
+  /* pdf.js text layer: invisible text on top of the page so it can be selected */
+  .readr-pdf-page .textLayer {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    line-height: 1;
+    text-align: initial;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    z-index: 1;
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+    --min-font-size-inv: calc(1 / var(--min-font-size));
+  }
+  
+  .readr-pdf-page .textLayer span,
+  .readr-pdf-page .textLayer br {
+    color: transparent;
+    position: absolute;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+    user-select: text;
+  }
+  
+  .readr-pdf-page .textLayer > :not(.markedContent),
+  .readr-pdf-page .textLayer .markedContent span:not(.markedContent) {
+    z-index: 1;
+    --font-height: 0;
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    --scale-x: 1;
+    --rotate: 0deg;
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+  
+  .readr-pdf-page .textLayer .markedContent { display: contents; }
+  
+  .readr-pdf-page .textLayer ::selection {
+    background: rgb(122 158 126 / 0.35);   /* sage-500 */
+    color: transparent;
+  }
+  
+  .readr-pdf-page .textLayer .endOfContent {
+    display: block;
+    position: absolute;
+    inset: 100% 0 0;
+    z-index: 0;
+    cursor: default;
+    user-select: none;
+  }
+  
+  /* ---------- EPUB ---------- */
+  
+  .readr-epub-view {
+    position: absolute;
+    inset: 16px 24px;
+  }
+  
+  @media (min-width: 768px) {
+    .readr-epub-view { inset: 32px 56px; }
+  }
