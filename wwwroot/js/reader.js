@@ -86,12 +86,23 @@ function clean(s) {
   return t.length ? t : null;
 }
 
+// Free-ebook sites often stamp their name into the title ("OceanofPDF.com Gentle and Lowly").
+const SITE = String.raw`(?:www\.)?[\w-]+\.(?:com|net|org|io|info|to|me|ru|cc)`;
+function cleanTitle(s) {
+  let t = clean(s);
+  if (!t) return null;
+  t = t.replace(new RegExp(`^\\s*${SITE}[\\s_\\-–—|:]*`, "i"), "")
+       .replace(new RegExp(`[\\s_\\-–—|:]*${SITE}\\s*$`, "i"), "");
+  return clean(t);
+}
+
 // ------------------------------------------------------------------ inspect (on upload)
 
 /**
  * Reads title, author, page count and a cover image from a file before it's uploaded.
  * @param streamRef DotNetStreamReference with the file bytes
  * @param type "pdf" | "epub"
+ * @returns {{ title: string|null, author: string|null, pageCount: number, coverBase64: string|null }}
  */
 export async function inspectBook(streamRef, type) {
   const buffer = await streamRef.arrayBuffer();
@@ -111,7 +122,7 @@ async function inspectPdf(buffer) {
     let title = null, author = null;
     try {
       const meta = await doc.getMetadata();
-      title = clean(meta?.info?.Title);
+      title = cleanTitle(meta?.info?.Title);
       author = clean(meta?.info?.Author);
     } catch { /* no metadata */ }
 
@@ -141,11 +152,43 @@ async function inspectEpub(buffer) {
     try {
       const coverUrl = await book.coverUrl();
       if (coverUrl) coverBase64 = await imageBlobToCover(await (await fetch(coverUrl)).blob());
-    } catch { /* book has no cover */ }
-    return { title: clean(meta?.title), author: clean(meta?.creator), pageCount: 0, coverBase64 };
+    } catch { /* no cover listed */ }
+    if (!coverBase64) {
+      try { coverBase64 = await firstImageCover(book); } catch { /* no usable image */ }
+    }
+    return { title: cleanTitle(meta?.title), author: clean(meta?.creator), pageCount: 0, coverBase64 };
   } finally {
     book.destroy();
   }
+}
+
+/**
+ * Many EPUBs (often ones converted by Calibre) don't list a cover, but their first page is the
+ * cover picture. Look at the first few pages for a large enough image and use that.
+ */
+async function firstImageCover(book) {
+  const pages = Math.min(3, book.spine.length ?? 0);
+  for (let i = 0; i < pages; i++) {
+    const section = book.spine.get(i);
+    if (!section) continue;
+    const root = await section.load(book.load.bind(book));
+    const img = root?.querySelector?.("img[src], image");
+    const src = img?.getAttribute("src") ?? img?.getAttribute("xlink:href") ?? img?.getAttribute("href");
+    section.unload?.();
+    if (!src) continue;
+
+    // Image paths are relative to the page they appear on
+    const pagePath = book.resolve(section.href);
+    const imagePath = decodeURIComponent(new URL(src, `https://epub.local${pagePath}`).pathname);
+    const blob = await book.archive.getBlob(imagePath);
+    if (!blob) continue;
+
+    const bmp = await createImageBitmap(blob);
+    const bigEnough = bmp.width >= 200 && bmp.height >= 250;   // skip small ornaments and logos
+    bmp.close?.();
+    if (bigEnough) return await imageBlobToCover(blob);
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ reader
@@ -153,10 +196,13 @@ async function inspectEpub(buffer) {
 /**
  * Opens a book inside `host`.
  * Calls back into .NET:
- *   OnReady({ totalPages })                                      once loaded (EPUB: totalPages = 0)
+ *   OnReady({ totalPages })                                   once loaded (EPUB: totalPages = 0)
  *   OnRelocated({ position, percent, page, totalPages, label })  whenever the page changes
- *   OnTextSelected({ text, position, label })                    when the reader selects text
- *   OnLocationsReady()                                           EPUB only: % positions are available
+ *   OnTextSelected({ text, position, label })                 when the reader selects text
+ *   OnLocationsReady()                                         EPUB only: % positions are available
+ *
+ * @param options { type, url, position, theme, fontScale }
+ * @returns an object with next(), prev(), goTo(value), setAppearance(theme, fontScale), destroy()
  */
 export async function openReader(host, dotnet, options) {
   host.innerHTML = "";
@@ -334,8 +380,9 @@ async function openEpub(host, dotnet, buffer, options) {
   function applyTheme() {
     const t = THEMES[theme] ?? THEMES.paper;
     host.style.background = t.bg;
-    rendition.themes.select(theme);
-    rendition.themes.fontSize(`${fontScale}%`);
+    // epub.js can throw here while a page is still being laid out; the theme applies on the next page anyway
+    try { rendition.themes.select(theme); } catch { }
+    try { rendition.themes.fontSize(`${fontScale}%`); } catch { }
   }
 
   function report(loc) {
