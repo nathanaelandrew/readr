@@ -146,7 +146,9 @@
     <div class="mt-4">
         @if (Library.Books.Count == 0)
         {
-            <EmptyState IconName="sprout" Title="Your garden is waiting" Message="Upload your first PDF or EPUB and watch it grow as you read.">
+            <EmptyState IconName="@(IsGarden ? "sprout" : "library")"
+                Title="@(IsGarden ? "Your garden is waiting" : "Your shelf is empty")"
+                Message="@(IsGarden ? "Every book you add is planted here as a seed and grows as you read." : "Upload your first PDF or EPUB to start your library.")">
                 <button type="button" class="btn btn-primary" @onclick="Ui.RequestAddBook"><Icon Name="plus" Class="size-4.5" /> Plant a book</button>
             </EmptyState>
         }
