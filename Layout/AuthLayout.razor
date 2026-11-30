@@ -1,0 +1,12 @@
+@inherits LayoutComponentBase
+@* Sign-in screen: no sidebar, soft garden backdrop. *@
+
+<div class="relative min-h-dvh overflow-hidden bg-sage-100 text-ink">
+    <div aria-hidden="true" class="pointer-events-none absolute -top-28 -left-24 size-96 rounded-full bg-sage-200/70 blur-3xl"></div>
+    <div aria-hidden="true" class="pointer-events-none absolute -right-20 -bottom-36 size-[28rem] rounded-full bg-peach-100/80 blur-3xl"></div>
+
+    <main class="relative mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10">
+        @Body
+    </main>
+</div>
+<ToastHost />

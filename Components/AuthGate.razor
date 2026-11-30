@@ -1,0 +1,39 @@
+@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+@* Shows its content only when signed in; otherwise sends the visitor to /login. *@
+
+@if (Auth.IsSignedIn)
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Auth.Changed += OnAuthChanged;
+        RedirectIfSignedOut();
+    }
+
+    private void OnAuthChanged()
+    {
+        InvokeAsync(() =>
+        {
+            RedirectIfSignedOut();
+            StateHasChanged();
+        });
+    }
+
+    private void RedirectIfSignedOut()
+    {
+        if (Auth.IsSignedIn) return;
+        var here = Nav.ToBaseRelativePath(Nav.Uri);
+        var url = string.IsNullOrEmpty(here) ? "login" : $"login?returnUrl={Uri.EscapeDataString(here)}";
+        Nav.NavigateTo(url, replace: true);
+    }
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

@@ -1,0 +1,161 @@
+@page "/login"
+@layout AuthLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>@(_mode == Mode.SignIn ? "Sign in" : "Create account") · Readr</PageTitle>
+
+<div class="flex justify-center"><Logo /></div>
+
+<div class="mt-8 text-center">
+    <h1 class="font-serif text-[2rem] leading-tight font-medium tracking-tight">
+        @(_mode == Mode.SignIn ? "Welcome back" : "Plant your first book")
+    </h1>
+    <p class="mt-2 text-sm text-muted">
+        @(_mode == Mode.SignIn
+            ? "Sign in to tend your reading garden."
+            : "Make an account so your garden follows you to any device.")
+    </p>
+</div>
+
+<div class="card mt-7 p-6 sm:p-8">
+    @if (_checkEmail)
+    {
+        <div class="animate-pop text-center">
+            <span class="mx-auto grid size-14 place-items-center rounded-full bg-sage-100 text-sage-600">
+                <Icon Name="mail" Class="size-6" />
+            </span>
+            <h2 class="mt-4 font-serif text-2xl font-medium">Check your inbox</h2>
+            <p class="mt-2 text-sm leading-relaxed text-muted">
+                We sent a confirmation link to <span class="font-semibold text-ink">@_email</span>.
+                Open it, then come back here and sign in.
+            </p>
+            <button type="button" class="btn btn-ghost mt-6 w-full" @onclick="BackToSignIn">Back to sign in</button>
+        </div>
+    }
+    else
+    {
+        <div class="segmented flex w-full shadow-none!" role="tablist">
+            <button type="button" role="tab" aria-selected="@(_mode == Mode.SignIn ? "true" : "false")"
+                    class="segmented-item flex-1 justify-center @(_mode == Mode.SignIn ? "segmented-item-active" : "")"
+                    @onclick="() => Switch(Mode.SignIn)">Sign in</button>
+            <button type="button" role="tab" aria-selected="@(_mode == Mode.SignUp ? "true" : "false")"
+                    class="segmented-item flex-1 justify-center @(_mode == Mode.SignUp ? "segmented-item-active" : "")"
+                    @onclick="() => Switch(Mode.SignUp)">Create account</button>
+        </div>
+
+        @if (Confirmed == "1")
+        {
+            <p class="mt-5 flex items-center gap-2 rounded-2xl bg-sage-100 px-4 py-3 text-sm font-medium text-sage-700">
+                <Icon Name="check" Class="size-4" /> Email confirmed. Sign in to continue.
+            </p>
+        }
+
+        <form class="mt-6 space-y-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+            <div>
+                <label class="label" for="email">Email</label>
+                <input id="email" class="input" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"
+                       @bind="_email" @bind:event="oninput" />
+            </div>
+
+            <div>
+                <label class="label" for="password">Password</label>
+                <div class="relative">
+                    <input id="password" class="input pr-12" type="@(_showPassword ? "text" : "password")"
+                           autocomplete="@(_mode == Mode.SignIn ? "current-password" : "new-password")"
+                           placeholder="@(_mode == Mode.SignUp ? "At least 6 characters" : "")"
+                           @bind="_password" @bind:event="oninput" />
+                    <button type="button" class="icon-btn absolute inset-y-0 right-1 my-auto size-9" tabindex="-1"
+                            aria-label="@(_showPassword ? "Hide password" : "Show password")"
+                            @onclick="() => _showPassword = !_showPassword">
+                        <Icon Name="@(_showPassword ? "eye-off" : "eye")" Class="size-4.5" />
+                    </button>
+                </div>
+            </div>
+
+            @if (_error is not null)
+            {
+                <p class="flex items-center gap-2 rounded-2xl bg-peach-50 px-4 py-3 text-sm font-medium text-peach-600" role="alert">
+                    <Icon Name="info" Class="size-4" /> @_error
+                </p>
+            }
+
+            <button type="submit" class="btn btn-primary w-full py-3" disabled="@_busy">
+                @if (_busy)
+                {
+                    <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                }
+                else
+                {
+                    <Icon Name="@(_mode == Mode.SignIn ? "book-open" : "sprout")" Class="size-4.5" />
+                }
+                @(_mode == Mode.SignIn ? "Sign in" : "Create account")
+            </button>
+        </form>
+    }
+</div>
+
+<p class="mt-6 text-center text-xs text-muted">Your books are private. Only you can see them.</p>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public string? Confirmed { get; set; }
+
+    private enum Mode { SignIn, SignUp }
+
+    private Mode _mode = Mode.SignIn;
+    private string _email = "", _password = "";
+    private bool _showPassword, _busy, _checkEmail;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsSignedIn) GoBack();
+    }
+
+    private void Switch(Mode mode)
+    {
+        _mode = mode;
+        _error = null;
+    }
+
+    private void BackToSignIn()
+    {
+        _checkEmail = false;
+        _mode = Mode.SignIn;
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        var email = _email.Trim();
+        if (email.Length < 5 || !email.Contains('@') || !email.Contains('.')) { _error = "Enter a valid email address."; return; }
+        if (_password.Length < 6) { _error = "Your password needs at least 6 characters."; return; }
+
+        _busy = true;
+        try
+        {
+            var result = _mode == Mode.SignIn
+                ? await Auth.SignInAsync(email, _password)
+                : await Auth.SignUpAsync(email, _password);
+
+            if (!result.Ok) { _error = result.Error; return; }
+            if (result.NeedsEmailConfirmation) { _checkEmail = true; _password = ""; return; }
+
+            GoBack();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        // Only go back to a page inside this app
+        var target = string.IsNullOrEmpty(ReturnUrl) || ReturnUrl.Contains("://") || ReturnUrl.StartsWith("//")
+            ? ""
+            : ReturnUrl.TrimStart('/');
+        Nav.NavigateTo(target, replace: true);
+    }
+}
