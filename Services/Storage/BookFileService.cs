@@ -19,6 +19,7 @@ public sealed class BookFileService(Supabase.Client client, AuthService auth, Re
     public const string Bucket = "books";
     public const long MaxFileBytes = 50L * 1024 * 1024;   // matches the bucket limit in schema.sql
 
+    /// <summary>Guesses the type from the file name alone ("pdf", "epub" or null).</summary>
     public static string? DetectType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
     {
         ".pdf"  => "pdf",
@@ -27,14 +28,37 @@ public sealed class BookFileService(Supabase.Client client, AuthService auth, Re
     };
 
     /// <summary>
+    /// Works out the type from the file's contents, so it still works when the name is odd
+    /// (e.g. "book.epub.zip" or no extension). Falls back to the name and the browser's MIME type.
+    /// </summary>
+    public static string? DetectType(byte[] bytes, string fileName, string? contentType)
+    {
+        // Every PDF has "%PDF" at (or very near) the start
+        var head = System.Text.Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 1024));
+        if (head.Contains("%PDF")) return "pdf";
+
+        // Every EPUB is a zip whose first entry is a file called "mimetype" containing "application/epub+zip"
+        if (bytes.Length >= 58 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4)
+        {
+            var header = System.Text.Encoding.ASCII.GetString(bytes, 30, 28);
+            if (header == "mimetypeapplication/epub+zip") return "epub";
+        }
+
+        return DetectType(fileName) ?? contentType switch
+        {
+            "application/pdf"      => "pdf",
+            "application/epub+zip" => "epub",
+            _                      => null
+        };
+    }
+
+    /// <summary>
     /// Reads a file from an &lt;InputFile&gt; and pulls out title, author, pages and cover.
     /// Title/author are null when the file has no metadata (the form then guesses from the file name).
     /// Throws <see cref="BookFileException"/> with a message you can show to the user.
     /// </summary>
     public async Task<PickedBook> PickAsync(IBrowserFile file)
     {
-        var type = DetectType(file.Name)
-            ?? throw new BookFileException("Choose a PDF or EPUB file.");
         if (file.Size > MaxFileBytes)
             throw new BookFileException($"That file is {file.Size / 1024 / 1024} MB. The limit is 50 MB.");
 
@@ -45,6 +69,9 @@ public sealed class BookFileService(Supabase.Client client, AuthService auth, Re
             await stream.CopyToAsync(ms);
             bytes = ms.ToArray();
         }
+
+        var type = DetectType(bytes, file.Name, file.ContentType)
+            ?? throw new BookFileException($"“{file.Name}” isn't a PDF or EPUB file.");
 
         var details = await reader.InspectAsync(bytes, type);
 

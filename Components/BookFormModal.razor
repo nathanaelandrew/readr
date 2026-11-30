@@ -185,12 +185,6 @@
         _dragging = false;
         _error = null;
         var file = e.File;
-
-        if (BookFileService.DetectType(file.Name) is null)
-        {
-            _error = "Readr only reads PDF and EPUB files.";
-            return;
-        }
         if (file.Size > BookFileService.MaxFileBytes)
         {
             _error = $"That file is over {BookFileService.MaxFileBytes / 1024 / 1024} MB.";
