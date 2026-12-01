@@ -1,0 +1,47 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject UiState Ui
+
+@* A small banner at the top while the device is offline, and a "back online" toast when it returns. *@
+
+@if (!_online)
+{
+    <div class="pointer-events-none fixed inset-x-0 top-0 z-[70] flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]" role="status" aria-live="polite">
+        <div class="pointer-events-auto flex animate-pop items-center gap-2.5 rounded-full bg-peach-100 py-2 pr-4 pl-2 text-sm font-medium text-peach-600 shadow-lift ring-1 ring-peach-300">
+            <span class="grid size-7 place-items-center rounded-full bg-white/70"><Icon Name="wifi-off" Class="size-4" /></span>
+            You're offline. Changes won't save until you reconnect.
+        </div>
+    </div>
+}
+
+@code {
+    private bool _online = true;
+    private DotNetObjectReference<ConnectionStatus>? _self;
+    private int _watchId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { _watchId = await JS.InvokeAsync<int>("readrNetwork.watch", _self); }
+        catch (JSException) { /* readr.js not loaded: assume online */ }
+    }
+
+    [JSInvokable]
+    public void SetOnline(bool online)
+    {
+        if (online == _online) return;
+        _online = online;
+        if (online) Ui.ShowToast("You're back online", "check");
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        if (_watchId != 0)
+        {
+            try { ((IJSInProcessRuntime)JS).InvokeVoid("readrNetwork.unwatch", _watchId); } catch { }
+        }
+        _self?.Dispose();
+    }
+}

@@ -96,6 +96,7 @@
 
 <BookFormModal Show="_adding" OnClose="() => _adding = false" OnSave="CreateBook" />
 </AuthGate>
+<ConnectionStatus />
 <ToastHost />
 
 @code {
@@ -119,7 +120,8 @@
         var book = await Library.CreateAsync(form);
         _adding = false;
         StateHasChanged();     // OnSave is a plain Func, so re-render ourselves to close the form
-        Ui.ShowToast($"“{book.Title}” was planted as a seed");
+        Ui.ShowToast($"“{book.Title}” was planted as a seed", "sprout",
+                     actionLabel: "Open", action: () => Nav.NavigateTo($"book/{book.Id}"));
     }
 
     private void Refresh() => InvokeAsync(StateHasChanged);

@@ -38,7 +38,7 @@ else
                 <button type="button" class="btn btn-ghost size-12 shrink-0 p-0" aria-label="Edit book" title="Edit" @onclick="() => _editing = true">
                     <Icon Name="pencil" Class="size-4.5" />
                 </button>
-                <button type="button" class="btn btn-ghost size-12 shrink-0 p-0 text-peach-600 hover:border-peach-300 hover:bg-peach-50" aria-label="Delete book" title="Delete" @onclick="() => _confirmDelete = true">
+                <button type="button" class="btn btn-ghost size-12 shrink-0 p-0 text-peach-600 hover:border-peach-300 hover:bg-peach-50" aria-label="Delete book" title="Delete" @onclick="Delete">
                     <Icon Name="trash" Class="size-4.5" />
                 </button>
             </div>
@@ -165,7 +165,7 @@ else
                         @foreach (var note in b.Notes)
                         {
                             var n = note;
-                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNoteAsync(b, n.Id)" />
+                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
                         }
                     </div>
                 }
@@ -182,20 +182,13 @@ else
     <PetalBurst Trigger="_burst" />
 
     <BookFormModal Show="_editing" Editing="b" OnClose="() => _editing = false" OnSave="SaveEdit" />
-
-    <ConfirmDialog Show="_confirmDelete"
-                   Title="Remove this book?"
-                   Message="@($"“{b.Title}” will be removed from your library, along with its plant and {b.Notes.Count} margin note{(b.Notes.Count == 1 ? "" : "s")}. This can't be undone.")"
-                   ConfirmText="@(_deleting ? "Removing…" : "Remove book")"
-                   OnCancel="() => _confirmDelete = false"
-                   OnConfirm="Delete" />
 }
 
 @code {
     [Parameter] public Guid Id { get; set; }
 
     private Book? _book;
-    private bool _editing, _confirmDelete, _deleting;
+    private bool _editing;
     private int _burst;
 
     private static readonly string[] RatingWords = { "", "Not for me", "It was okay", "Liked it", "Really liked it", "Loved it" };
@@ -212,9 +205,7 @@ else
     private async Task SetRating(int stars)
     {
         if (_book is null) return;
-        await Library.RateAsync(_book, stars);
-        if (stars > 0 && _book.Stage == GrowthStage.Bloom)
-            Ui.ShowToast(stars == 5 ? "A full bloom! ✿" : "Your bloom opened a little more", "star");
+        await Library.RateAsync(_book, stars);     // the library shows the toast
         if (stars == 5) _burst++;
     }
 
@@ -228,16 +219,11 @@ else
         Ui.ShowToast("Changes saved", "check");
     }
 
-    private async Task Delete()
+    // No "are you sure?" dialog: the toast has an Undo button instead.
+    private void Delete()
     {
-        if (_book is null || _deleting) return;
-        var title = _book.Title;
-        _deleting = true;
-        var removed = await Library.DeleteAsync(_book.Id);
-        _deleting = false;
-        _confirmDelete = false;
-        if (!removed) return;      // the library already showed what went wrong
-        Ui.ShowToast($"“{title}” was removed", "trash");
+        if (_book is null) return;
+        Library.Delete(_book);
         Nav.NavigateTo(Nav.BaseUri);
     }
 

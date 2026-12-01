@@ -41,3 +41,29 @@
       if (activeTilt) { resetTilt(activeTilt); activeTilt = null; }
     });
   })();
+
+// Online / offline status for Blazor (Components/ConnectionStatus.razor).
+window.readrNetwork = (() => {
+  const watchers = new Map();
+  let nextId = 0;
+
+  return {
+    // Calls dotnet.SetOnline(true/false) now and whenever the connection changes. Returns an id for unwatch.
+    watch(dotnet) {
+      const id = ++nextId;
+      const send = () => dotnet.invokeMethodAsync("SetOnline", navigator.onLine).catch(() => {});
+      window.addEventListener("online", send);
+      window.addEventListener("offline", send);
+      watchers.set(id, send);
+      send();
+      return id;
+    },
+    unwatch(id) {
+      const send = watchers.get(id);
+      if (!send) return;
+      window.removeEventListener("online", send);
+      window.removeEventListener("offline", send);
+      watchers.delete(id);
+    }
+  };
+})();

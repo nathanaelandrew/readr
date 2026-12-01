@@ -42,6 +42,8 @@ public static class IconPaths
         "user" => """<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>""",
         "lock" => """<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>""",
         "devices" => """<rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M1 18h12"/><rect x="17" y="8" width="6" height="12" rx="1.5"/><path d="M20 17h.01"/>""",
+        "wifi-off" => """<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><path d="m2 2 20 20"/>""",
+        "undo" => """<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>""",
         _ => ""
     };
 }

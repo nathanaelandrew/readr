@@ -29,6 +29,12 @@ public class LibraryService
     private readonly Dictionary<Guid, CancellationTokenSource> _pendingSaves = new();
     private readonly Dictionary<Guid, Func<Task>> _pendingSaveActions = new();
 
+    // Books and notes that were removed but can still be brought back with "Undo"
+    private readonly Dictionary<Guid, CancellationTokenSource> _pendingRemovals = new();
+
+    /// <summary>How long the "Undo" button stays on screen.</summary>
+    private const int UndoMs = 6000;
+
     public event Action? Changed;
 
     public LibraryService(BookRepository repo, BookFileService files, AuthService auth, UiState ui)
@@ -115,8 +121,10 @@ public class LibraryService
     private void Reset()
     {
         foreach (var cts in _pendingSaves.Values) cts.Cancel();
+        foreach (var cts in _pendingRemovals.Values) cts.Cancel();
         _pendingSaves.Clear();
         _pendingSaveActions.Clear();
+        _pendingRemovals.Clear();
         _books = new();
         _readingDays = new();
         _loading = null;
@@ -269,9 +277,12 @@ public class LibraryService
         if (!book.Moods.Remove(mood)) book.Moods.Add(mood);
         Notify();
 
-        await SaveOrUndo(() => _repo.SetMoodsAsync(book.Id, book.Moods.ToList()),
-                         undo: () => book.Moods = before,
-                         "Couldn't update the mood shelf");
+        var added = book.Moods.Contains(mood);
+        var saved = await SaveOrUndo(() => _repo.SetMoodsAsync(book.Id, book.Moods.ToList()),
+                                     undo: () => book.Moods = before,
+                                     "Couldn't update the mood shelf");
+        if (saved)
+            _ui.ShowToast(added ? $"Added to your {mood} shelf" : $"Taken off your {mood} shelf", "tag");
     }
 
     // =====================================================================
@@ -353,41 +364,49 @@ public class LibraryService
         book.Rating = Math.Clamp(stars, 0, 5);
         Notify();
 
-        await SaveOrUndo(() => _repo.SetRatingAsync(book.Id, book.Rating == 0 ? null : book.Rating),
-                         undo: () => book.Rating = before,
-                         "Couldn't save your rating");
+        var saved = await SaveOrUndo(() => _repo.SetRatingAsync(book.Id, book.Rating == 0 ? null : book.Rating),
+                                     undo: () => book.Rating = before,
+                                     "Couldn't save your rating");
+        if (!saved) return;
+
+        _ui.ShowToast(book.Rating switch
+        {
+            0 => "Rating cleared",
+            5 when book.Stage == GrowthStage.Bloom => "A full bloom! ✿",
+            _ when book.Stage == GrowthStage.Bloom => "Your bloom opened a little more",
+            1 => "Rated 1 star",
+            var n => $"Rated {n} stars"
+        }, "star");
     }
 
     // =====================================================================
     // Delete
     // =====================================================================
 
-    /// <summary>Removes the book, its notes and its files. Returns false (and shows a message) if it failed.</summary>
-    public async Task<bool> DeleteAsync(Guid id)
+    /// <summary>
+    /// Takes the book off the shelf right away and shows an "Undo" button. The book, its notes
+    /// and its files are only deleted for real once the Undo button is gone.
+    /// </summary>
+    public void Delete(Book book)
     {
-        var book = Get(id);
-        if (book is null) return true;
+        var index = _books.IndexOf(book);
+        if (index < 0) return;
 
-        if (_pendingSaves.Remove(id, out var cts)) cts.Cancel();
-        _pendingSaveActions.Remove(id);
-
-        try
-        {
-            await _repo.DeleteBookAsync(id);       // notes go with it (on delete cascade)
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine(ex);
-            _ui.ShowToast("Couldn't remove the book. Check your connection.", "info");
-            return false;
-        }
-
-        _books.Remove(book);
-        Notify();
-        await _files.RemoveAsync(book.FilePath, book.CoverPath);
-        return true;
+        RemoveWithUndo(book.Id,
+            message: $"“{book.Title}” was removed",
+            removeLocally: () => _books.Remove(book),
+            restoreLocally: () => _books.Insert(Math.Min(index, _books.Count), book),
+            commit: async () =>
+            {
+                if (_pendingSaves.Remove(book.Id, out var cts)) cts.Cancel();
+                _pendingSaveActions.Remove(book.Id);
+                await _repo.DeleteBookAsync(book.Id);              // notes go with it (on delete cascade)
+                await _files.RemoveAsync(book.FilePath, book.CoverPath);
+            },
+            failMessage: $"Couldn't remove “{book.Title}”, so it's back on your shelf");
     }
 
+    /// <summary>Deletes every file this user uploaded. Used right before deleting the account.</summary>
     public Task DeleteAllFilesAsync()
     {
         foreach (var cts in _pendingSaves.Values) cts.Cancel();
@@ -434,18 +453,19 @@ public class LibraryService
             "Couldn't save your note");
     }
 
-    public async Task DeleteNoteAsync(Book book, Guid noteId)
+    /// <summary>Removes a note right away, with an "Undo" button.</summary>
+    public void DeleteNote(Book book, Guid noteId)
     {
         var note = book.Notes.FirstOrDefault(n => n.Id == noteId);
         if (note is null) return;
         var index = book.Notes.IndexOf(note);
 
-        book.Notes.Remove(note);
-        Notify();
-
-        await SaveOrUndo(() => _repo.DeleteNoteAsync(noteId),
-                         undo: () => book.Notes.Insert(Math.Min(index, book.Notes.Count), note),
-                         "Couldn't delete the note");
+        RemoveWithUndo(noteId,
+            message: note.Kind == NoteKind.Quote ? "Quote removed" : "Note removed",
+            removeLocally: () => book.Notes.Remove(note),
+            restoreLocally: () => book.Notes.Insert(Math.Min(index, book.Notes.Count), note),
+            commit: () => _repo.DeleteNoteAsync(noteId),
+            failMessage: "Couldn't delete the note, so it's back");
     }
 
     // =====================================================================
@@ -501,8 +521,52 @@ public class LibraryService
             Console.Error.WriteLine(ex);
             undo();
             Notify();
-            _ui.ShowToast($"{failMessage}. Check your connection.", "info");
+            _ui.ShowError($"{failMessage}. Check your connection.");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Removes something from the screen now, shows "Undo", and deletes it for real once the
+    /// Undo button has gone. If that fails, it comes back and the user is told.
+    /// </summary>
+    private void RemoveWithUndo(Guid key, string message, Action removeLocally, Action restoreLocally,
+                                Func<Task> commit, string failMessage)
+    {
+        removeLocally();
+        Notify();
+
+        var cts = new CancellationTokenSource();
+        _pendingRemovals[key] = cts;
+
+        _ui.ShowToast(message, "trash", actionLabel: "Undo", durationMs: UndoMs, action: () =>
+        {
+            if (!_pendingRemovals.Remove(key, out var pending)) return;   // too late: already deleted
+            pending.Cancel();
+            restoreLocally();
+            Notify();
+            _ui.ShowToast("Brought back", "check");
+        });
+
+        _ = CommitLaterAsync();
+
+        async Task CommitLaterAsync()
+        {
+            try { await Task.Delay(UndoMs + 300, cts.Token); }
+            catch (TaskCanceledException) { return; }               // undone, or signed out
+
+            if (!_pendingRemovals.Remove(key)) return;
+            try
+            {
+                await commit();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                restoreLocally();
+                Notify();
+                _ui.ShowError($"{failMessage}. Check your connection.");
+            }
         }
     }
 

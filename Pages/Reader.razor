@@ -146,7 +146,7 @@ else
                         @foreach (var note in b.Notes)
                         {
                             var n = note;
-                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNoteAsync(b, n.Id)" />
+                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
                         }
                     </div>
                 </aside>

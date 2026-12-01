@@ -18,9 +18,9 @@ else if (Library.LoadError is not null)
         </EmptyState>
     </div>
 }
-else
+else if (FullScreen)
 {
-    <div class="@(FullScreen ? "grid min-h-dvh place-items-center bg-sage-100" : "grid min-h-[50dvh] place-items-center")" role="status">
+    <div class="grid min-h-dvh place-items-center bg-sage-100" role="status">
         <div class="flex flex-col items-center gap-4 animate-pulse">
             <span class="grid size-14 place-items-center rounded-2xl bg-sage-500 text-white shadow-lift">
                 <Icon Name="sprout" Class="size-7" />
@@ -28,6 +28,10 @@ else
             <p class="text-sm text-muted">Watering your garden…</p>
         </div>
     </div>
+}
+else
+{
+    <LibrarySkeleton />
 }
 
 @code {

@@ -344,3 +344,35 @@
 @media (prefers-reduced-motion: reduce) {
   .garden-plot, .sprite-sway { animation: none; }
 }
+
+/* ============================================================
+   Loading skeletons (Components/LibrarySkeleton.razor)
+   ============================================================ */
+
+   .skeleton {
+    background: linear-gradient(90deg, var(--color-sage-100) 0%, var(--color-sage-50) 45%, var(--color-sage-100) 90%);
+    background-size: 220% 100%;
+    animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  }
+  .card .skeleton { background-image: linear-gradient(90deg, var(--color-sage-100) 0%, #F8FAF6 45%, var(--color-sage-100) 90%); }
+  @keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -120% 0; } }
+  
+  /* ============================================================
+     Toasts (Components/ToastHost.razor)
+     ============================================================ */
+  
+  /* shrinking line under "Undo" toasts: shows how long you have left */
+  .toast-timer {
+    position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+    background: var(--color-sage-300);
+    transform-origin: left;
+    animation-name: toast-timer;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  @keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton { animation: none; }
+    .toast-timer { display: none; }
+  }

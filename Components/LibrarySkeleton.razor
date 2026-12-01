@@ -1,0 +1,67 @@
+@* Grey placeholder shapes shown while the library loads, laid out like the library page. *@
+
+<div class="animate-fade-in" role="status" aria-live="polite">
+    <span class="sr-only">Loading your library…</span>
+
+    @* header *@
+    <div class="skeleton h-4 w-40 rounded-full"></div>
+    <div class="skeleton mt-3 h-10 w-72 max-w-full rounded-xl"></div>
+
+    @* highlight cards *@
+    <div class="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr]">
+        <div class="card flex gap-5 p-5 sm:p-6">
+            <div class="skeleton aspect-[2/3] w-20 shrink-0 rounded-[0.55rem] sm:w-24"></div>
+            <div class="flex flex-1 flex-col">
+                <div class="skeleton h-3 w-28 rounded-full"></div>
+                <div class="skeleton mt-3 h-6 w-4/5 rounded-lg"></div>
+                <div class="skeleton mt-2 h-4 w-1/3 rounded-full"></div>
+                <div class="mt-auto pt-5">
+                    <div class="skeleton h-2 w-full rounded-full"></div>
+                    <div class="skeleton mt-4 h-9 w-28 rounded-full"></div>
+                </div>
+            </div>
+        </div>
+        <div class="card p-5 sm:p-6">
+            <div class="skeleton h-3 w-32 rounded-full"></div>
+            <div class="mt-5 grid grid-cols-4 gap-3">
+                @for (var i = 0; i < 4; i++)
+                {
+                    <div class="flex flex-col items-center gap-2">
+                        <div class="skeleton h-14 w-12 rounded-2xl sm:h-16"></div>
+                        <div class="skeleton h-5 w-6 rounded-md"></div>
+                        <div class="skeleton h-2.5 w-10 rounded-full"></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* search + shelves *@
+    <div class="mt-9 flex gap-3">
+        <div class="skeleton h-11 flex-1 rounded-full"></div>
+        <div class="skeleton hidden h-11 w-44 rounded-full sm:block"></div>
+        <div class="skeleton h-11 w-40 rounded-full"></div>
+    </div>
+    <div class="mt-4 flex gap-2 overflow-hidden">
+        @foreach (var w in ChipWidths)
+        {
+            <div class="skeleton h-8 shrink-0 rounded-full" style="width:@(w)px"></div>
+        }
+    </div>
+
+    @* book grid *@
+    <div class="mt-10 grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+        @for (var i = 0; i < 10; i++)
+        {
+            <div class="@(i >= 4 ? "hidden sm:block" : "")">
+                <div class="skeleton aspect-[2/3] rounded-[0.55rem]" style="animation-delay:@(i * 60)ms"></div>
+                <div class="skeleton mt-3 h-3.5 w-4/5 rounded-full"></div>
+                <div class="skeleton mt-2 h-3 w-1/2 rounded-full"></div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly int[] ChipWidths = { 96, 74, 120, 64, 78, 104, 92 };
+}
