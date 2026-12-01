@@ -1,0 +1,195 @@
+@using System.Globalization
+@* The reading garden: a floating isometric island of grass tiles.
+   Every book is a plant on its own tile; the island grows as the library grows. *@
+
+<section class="garden" aria-label="Reading garden">
+    <div class="garden-iso" style="aspect-ratio: @N(ViewW) / @N(ViewH); max-width: min(920px, @N(ViewW * 1.9)px)">
+
+        @* ---------- the island (ground, tiles, soil sides, little decorations) ---------- *@
+        <svg class="garden-island" viewBox="@N(MinX) @N(MinY) @N(ViewW) @N(ViewH)" aria-hidden="true">
+            <ellipse cx="0" cy="@N(Size * TH + Depth + 12)" rx="@N(Size * TW * 0.36)" ry="@N(Size * TH * 0.07)" fill="#07130B" opacity="0.4" />
+
+            @* soil sides *@
+            <polygon points="@Pts(P(0, Size), P(Size, Size), Down(P(Size, Size)), Down(P(0, Size)))" fill="#8A6446" />
+            <polygon points="@Pts(P(Size, Size), P(Size, 0), Down(P(Size, 0)), Down(P(Size, Size)))" fill="#6F4F36" />
+            @foreach (var (x, y, rx) in Pebbles)
+            {
+                <ellipse cx="@N(x)" cy="@N(y)" rx="@N(rx)" ry="@N(rx * 0.55)" fill="#5C3F2A" opacity="0.45" />
+            }
+
+            @* grass lip hanging over the soil *@
+            <path d="@GrassLip(P(0, Size), P(Size, Size))" fill="#7FB653" />
+            <path d="@GrassLip(P(Size, Size), P(Size, 0))" fill="#6FA548" />
+
+            @* tiles *@
+            @for (var i = 0; i < Size; i++)
+            {
+                for (var j = 0; j < Size; j++)
+                {
+                    <polygon points="@Pts(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1))"
+                             fill="@((i + j) % 2 == 0 ? "#A3CF6E" : "#99C765")" />
+                }
+            }
+            <polygon points="@Pts(P(0, 0), P(Size, 0), P(Size, Size), P(0, Size))" fill="none" stroke="#C4E39A" stroke-width="1.5" opacity="0.6" />
+
+            @* grass tufts, tiny flowers and pebbles on empty tiles *@
+            @foreach (var (i, j, kind) in Decorations)
+            {
+                var (cx, cy) = Center(i, j);
+                if (kind == 0)
+                {
+                    <path d="@($"M{N(cx - 5)} {N(cy + 2)} l2 -7 l1.5 7 l2 -9 l1.5 9 l2 -6 l1 6 Z")" fill="#6FA548" />
+                }
+                else if (kind == 1)
+                {
+                    <circle cx="@N(cx - 4)" cy="@N(cy)" r="2" fill="#FFFFFF" />
+                    <circle cx="@N(cx - 4)" cy="@N(cy)" r="0.8" fill="#E9C46A" />
+                    <circle cx="@N(cx + 4)" cy="@N(cy + 3)" r="1.8" fill="#F4C7C3" />
+                    <circle cx="@N(cx + 4)" cy="@N(cy + 3)" r="0.7" fill="#E9C46A" />
+                }
+                else
+                {
+                    <ellipse cx="@N(cx)" cy="@N(cy + 1)" rx="5" ry="3" fill="#C9C3B4" />
+                    <ellipse cx="@N(cx - 1)" cy="@N(cy)" rx="3" ry="1.4" fill="#E3DED2" />
+                }
+            }
+        </svg>
+
+        @* ---------- the plants (drawn back to front) ---------- *@
+        @foreach (var (book, i, j, index) in Placed)
+        {
+            var (cx, cy) = Center(i, j);
+            <a href="book/@book.Id" class="garden-plot" @key="book.Id"
+               style="left:@Pct(cx - MinX, ViewW)%; top:@Pct(cy - MinY, ViewH)%; width:@Pct(SpriteW, ViewW)%; --i:@index"
+               aria-label="@($"{book.Title}, {StageInfo.Label(book.Stage)}, {book.ProgressPercent}% read")">
+
+                <span class="garden-tip" role="tooltip">
+                    <span class="garden-tip-stage">@StageInfo.Label(book.Stage)</span>
+                    <span class="garden-tip-title">@book.Title</span>
+                    @if (!string.IsNullOrWhiteSpace(book.Author))
+                    {
+                        <span class="garden-tip-author">@book.Author</span>
+                    }
+                    @if (book.Stage == GrowthStage.Bloom)
+                    {
+                        <span class="garden-tip-meta">@(book.Rating > 0 ? new string('★', book.Rating) + new string('☆', 5 - book.Rating) : "Rate it to fill the bloom")</span>
+                    }
+                    else
+                    {
+                        <span class="garden-tip-bar"><span style="width:@(book.ProgressPercent)%"></span></span>
+                        <span class="garden-tip-meta">@(book.Stage == GrowthStage.Seed ? "Not started yet" : book.PositionLabel)</span>
+                    }
+                </span>
+
+                <GardenSprite Stage="book.Stage" Rating="book.Rating" Kind="KindOf(book)"
+                              Palette="FlowerColors.For(book)" Class="garden-sprite" />
+            </a>
+        }
+
+        @if (Books.Count == 0)
+        {
+            <p class="garden-empty">Plant a book and it will sprout here.</p>
+        }
+    </div>
+
+    @* ---------- legend ---------- *@
+    <div class="garden-legend">
+        @foreach (var stage in StageInfo.All)
+        {
+            <span class="garden-legend-item">
+                <GardenSprite Stage="stage" Rating="4" Kind="0" Crop="true" Class="garden-legend-icon" />
+                <span><b>@(Books.Count(b => b.Stage == stage))</b> @StageInfo.Label(stage)</span>
+            </span>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>The books to plant (already filtered and sorted by the page).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Book> Books { get; set; } = Array.Empty<Book>();
+
+    // Tile size (2:1 isometric), soil depth and plant size, in SVG units
+    private const double TW = 72, TH = 36, Depth = 30, SpriteW = 92;
+
+    private int Size;                                                   // tiles per side
+    private List<(Book Book, int I, int J, int Index)> Placed = new();
+    private List<(int I, int J, int Kind)> Decorations = new();
+    private List<(double X, double Y, double Rx)> Pebbles = new();
+
+    private double MinX => -Size * TW / 2 - 24;
+    private double MinY => -96;
+    private double ViewW => Size * TW + 48;
+    private double ViewH => Size * TH + Depth + 96 + 24;
+
+    protected override void OnParametersSet()
+    {
+        // Leave some empty tiles so the garden breathes; grow the island with the library.
+        Size = Math.Clamp((int)Math.Ceiling(Math.Sqrt(Books.Count * 1.8)), 4, 12);
+
+        // Scatter books over the tiles in a fixed pseudo-random order (same layout every visit)
+        var tiles = new List<(int I, int J)>();
+        for (var i = 0; i < Size; i++)
+            for (var j = 0; j < Size; j++)
+                tiles.Add((i, j));
+        tiles = tiles.OrderBy(t => Hash(t.I * 73 + t.J * 151 + Size * 7)).ToList();
+
+        Placed = Books.Take(tiles.Count)
+            .Select((b, k) => (Book: b, I: tiles[k].I, J: tiles[k].J, Index: k))
+            .OrderBy(p => p.I + p.J).ThenBy(p => p.I)      // back to front
+            .ToList();
+
+        var used = Placed.Select(p => (p.I, p.J)).ToHashSet();
+        Decorations = tiles.Where(t => !used.Contains(t))
+            .Select(t => (t.I, t.J, Kind: Hash(t.I * 31 + t.J * 17) % 9))
+            .Where(d => d.Kind < 3)                         // only some empty tiles get something
+            .ToList();
+
+        Pebbles = new();
+        for (var k = 0; k < Size * 3; k++)
+        {
+            var t = (k + 0.5) / (Size * 3);
+            var left = k % 2 == 0;
+            var (ax, ay) = left ? P(0, Size) : P(Size, Size);
+            var (bx, by) = left ? P(Size, Size) : P(Size, 0);
+            var depth = 12 + Hash(k * 13) % (int)(Depth - 14);
+            Pebbles.Add((ax + (bx - ax) * t, ay + (by - ay) * t + depth, 2 + Hash(k * 7) % 3));
+        }
+    }
+
+    private static (double X, double Y) P(double i, double j) => ((i - j) * TW / 2, (i + j) * TH / 2);
+    private static (double X, double Y) Center(int i, int j) => P(i + 0.5, j + 0.5);
+    private static (double X, double Y) Down((double X, double Y) p) => (p.X, p.Y + Depth);
+
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+    private static string Pct(double v, double total) => N(v / total * 100);
+    private static string Pts(params (double X, double Y)[] ps) => string.Join(" ", ps.Select(p => $"{N(p.X)},{N(p.Y)}"));
+
+    /// <summary>A strip of grass along a top edge with a zig-zag lower edge.</summary>
+    private static string GrassLip((double X, double Y) a, (double X, double Y) b)
+    {
+        var steps = (int)(Math.Abs(b.X - a.X) / 7);
+        var sb = new System.Text.StringBuilder($"M{N(a.X)} {N(a.Y)} L{N(b.X)} {N(b.Y)}");
+        for (var k = steps; k >= 0; k--)
+        {
+            var t = (double)k / steps;
+            var drop = k % 2 == 0 ? 9 : 4;
+            sb.Append($" L{N(a.X + (b.X - a.X) * t)} {N(a.Y + (b.Y - a.Y) * t + drop)}");
+        }
+        return sb.Append(" Z").ToString();
+    }
+
+    private static int Hash(int x)
+    {
+        unchecked
+        {
+            var h = (uint)x * 2654435761u;
+            h ^= h >> 15;
+            h *= 2246822519u;
+            h ^= h >> 13;
+            return (int)(h & 0x7FFFFFFF);
+        }
+    }
+
+    // Shrub, blossom tree or flower cluster, fixed per book
+    private static int KindOf(Book book) => book.Id.ToByteArray().Sum(b => b) % 3;
+}

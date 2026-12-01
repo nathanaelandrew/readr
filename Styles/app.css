@@ -247,3 +247,100 @@
    }
    #blazor-error-ui .reload { font-weight: 600; text-decoration: underline; margin-left: 0.5rem; }
    #blazor-error-ui .dismiss { cursor: pointer; float: right; }
+
+   /* ============================================================
+   Reading garden: isometric island (Components/GardenScene.razor)
+   ============================================================ */
+
+.garden {
+  position: relative;
+  overflow: hidden;
+  border-radius: 32px;
+  padding: 20px 12px 18px;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgb(140 190 120 / 0.22), transparent 70%),
+    linear-gradient(to bottom, #22392C, #182A1F);
+  box-shadow: var(--shadow-lift);
+  isolation: isolate;
+}
+@media (min-width: 640px) { .garden { padding: 28px 28px 22px; } }
+
+.garden-iso {
+  position: relative;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+}
+.garden-island { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* a plant on a tile: positioned at the tile's centre, standing on it */
+.garden-plot {
+  position: absolute;
+  display: block;
+  translate: -50% -90%;
+  outline: none;
+  pointer-events: none;   /* only the painted plant is clickable, so neighbours don't block each other */
+  animation: grow-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  animation-delay: calc(min(var(--i), 20) * 40ms);
+}
+@keyframes grow-in { from { opacity: 0; scale: 0.6; } to { opacity: 1; scale: 1; } }
+.garden-sprite {
+  display: block; width: 100%; height: auto;
+  transform-origin: 50% 90%;
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4), filter 0.3s ease;
+}
+.garden-sprite > :not(ellipse:first-child) { pointer-events: visiblePainted; }
+.garden-plot:hover, .garden-plot:focus-visible { z-index: 20; }
+.garden-plot:hover .garden-sprite,
+.garden-plot:focus-visible .garden-sprite {
+  transform: scale(1.12) translateY(-2px);
+  filter: drop-shadow(0 0 6px rgb(255 245 200 / 0.6));
+}
+
+.sprite-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: sprite-sway 5s ease-in-out infinite; }
+.garden-plot:nth-child(3n) .sprite-sway { animation-duration: 6.2s; animation-delay: -1.4s; }
+.garden-plot:nth-child(3n + 1) .sprite-sway { animation-duration: 5.6s; animation-delay: -2.8s; }
+@keyframes sprite-sway { 0%, 100% { rotate: -1.5deg; } 50% { rotate: 1.5deg; } }
+
+/* hover card */
+.garden-tip {
+  position: absolute; z-index: 30; bottom: 86%; left: 50%;
+  width: max-content; max-width: 220px;
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 12px; border-radius: 14px;
+  background: #FFFFFF; color: var(--color-ink);
+  box-shadow: 0 14px 30px -10px rgb(0 0 0 / 0.45);
+  text-align: left; pointer-events: none;
+  opacity: 0; transform: translate(-50%, 6px) scale(0.97);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.garden-plot:hover .garden-tip,
+.garden-plot:focus-visible .garden-tip { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.garden-tip-stage { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-sage-600); }
+.garden-tip-title { font-family: var(--font-serif); font-size: 14px; font-weight: 600; line-height: 1.25; }
+.garden-tip-author { font-size: 12px; color: var(--color-muted); }
+.garden-tip-meta { font-size: 11px; font-weight: 600; color: var(--color-peach-600); }
+.garden-tip-bar { margin-top: 4px; height: 5px; border-radius: 999px; background: var(--color-sage-100); overflow: hidden; }
+.garden-tip-bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-sage-500); }
+@media (hover: none) { .garden-tip { display: none; } }
+
+.garden-empty {
+  position: absolute; left: 50%; top: 52%; translate: -50% -50%;
+  padding: 8px 16px; border-radius: 999px;
+  background: rgb(255 255 255 / 0.85); color: var(--color-ink);
+  font-family: var(--font-serif); font-style: italic; font-size: 14px; white-space: nowrap;
+  box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.4);
+}
+
+/* legend under the island */
+.garden-legend {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
+  margin-top: 10px; color: #CFE3C6; font-size: 12px;
+}
+.garden-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.garden-legend-item b { color: #FFFFFF; font-weight: 700; }
+.garden-legend-icon { width: 28px; height: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .garden-plot, .sprite-sway { animation: none; }
+}

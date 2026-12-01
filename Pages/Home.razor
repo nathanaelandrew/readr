@@ -141,14 +141,19 @@
     }
 </div>
 
-@if (books.Count == 0)
+@if (IsGarden && (books.Count > 0 || Library.Books.Count == 0))
+{
+    @* the garden shows even when empty: an empty island invites the first book *@
+    <div class="mt-4">
+        <GardenScene Books="books" />
+    </div>
+}
+else if (books.Count == 0)
 {
     <div class="mt-4">
         @if (Library.Books.Count == 0)
         {
-            <EmptyState IconName="@(IsGarden ? "sprout" : "library")"
-                Title="@(IsGarden ? "Your garden is waiting" : "Your shelf is empty")"
-                Message="@(IsGarden ? "Every book you add is planted here as a seed and grows as you read." : "Upload your first PDF or EPUB to start your library.")">
+            <EmptyState IconName="library" Title="Your shelf is empty" Message="Upload your first PDF or EPUB to start your library.">
                 <button type="button" class="btn btn-primary" @onclick="Ui.RequestAddBook"><Icon Name="plus" Class="size-4.5" /> Plant a book</button>
             </EmptyState>
         }
@@ -160,7 +165,7 @@
         }
     </div>
 }
-else if (!IsGarden)
+else
 {
     <div class="mt-4 grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
         @for (var i = 0; i < books.Count; i++)
@@ -168,22 +173,6 @@ else if (!IsGarden)
             var book = books[i];
             <BookCard @key="book.Id" Book="book" Index="i" />
         }
-    </div>
-}
-else
-{
-    <div class="relative mt-4 overflow-hidden rounded-[32px] border border-sage-200 bg-linear-to-b from-[#F8FAF6] via-[#EEF3EA] to-[#E3EBDD] p-3 sm:p-6">
-        @* soft sun + hills *@
-        <div class="pointer-events-none absolute -top-20 right-10 size-56 rounded-full bg-peach-100/70 blur-2xl"></div>
-        <div class="pointer-events-none absolute -bottom-24 -left-10 h-48 w-[70%] rounded-[100%] bg-sage-200/50"></div>
-
-        <div class="relative grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            @for (var i = 0; i < books.Count; i++)
-            {
-                var book = books[i];
-                <GardenPlot @key="book.Id" Book="book" Index="i" />
-            }
-        </div>
     </div>
 }
 

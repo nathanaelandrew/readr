@@ -48,3 +48,24 @@ public static class StageInfo
         _ => "bg-peach-100 text-peach-600"
     };
 }
+
+public record FlowerPalette(string Outer, string Inner, string Center, string Pale);
+
+/// <summary>A book's flower takes the colour of its first mood shelf, so the garden looks varied like a real one.</summary>
+public static class FlowerColors
+{
+    public static readonly FlowerPalette Default = new("#D98F6B", "#EBB89D", "#B86F4F", "#F1D3C2");   // peach
+
+    private static readonly Dictionary<string, FlowerPalette> ByMood = new()
+    {
+        ["Cozy"]         = Default,
+        ["Comfort read"] = new("#D49A98", "#EDC6C3", "#9E5A57", "#F2DCDA"),   // rose
+        ["Sad"]          = new("#8FA6BC", "#C4D3E0", "#566F88", "#DCE5EC"),   // cornflower
+        ["Study"]        = new("#F3EFE2", "#FFFFFF", "#C9A85C", "#F7F4EA"),   // daisy
+        ["Adventurous"]  = new("#E2BC58", "#F1DA97", "#A47C2A", "#F5E8C2"),   // buttercup
+        ["Inspiring"]    = new("#A897C9", "#D2C8E7", "#67578F", "#E6E0F2"),   // lavender
+    };
+
+    public static FlowerPalette For(Book book) =>
+        book.Moods.Count > 0 && ByMood.TryGetValue(book.Moods[0], out var p) ? p : Default;
+}
