@@ -388,6 +388,14 @@ public class LibraryService
         return true;
     }
 
+    public Task DeleteAllFilesAsync()
+    {
+        foreach (var cts in _pendingSaves.Values) cts.Cancel();
+        _pendingSaves.Clear();
+        _pendingSaveActions.Clear();
+        return _files.RemoveAllMineAsync(_books.SelectMany(b => new[] { b.FilePath, b.CoverPath }));
+    }
+
     // =====================================================================
     // Margin notes
     // =====================================================================

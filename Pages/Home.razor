@@ -4,6 +4,7 @@
 @inject LibraryService Library
 @inject UiState Ui
 @inject NavigationManager Nav
+@inject AuthService Auth
 
 <PageTitle>@(IsGarden ? "Reading garden" : "Library") · Readr</PageTitle>
 
@@ -185,11 +186,11 @@ else
 
     private bool IsGarden => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("garden", StringComparison.OrdinalIgnoreCase);
 
-    private static string Greeting => DateTime.Now.Hour switch
+    private string Greeting => DateTime.Now.Hour switch
     {
-        < 12 => "Good morning, reader",
-        < 18 => "Good afternoon, reader",
-        _ => "Good evening, reader"
+        < 12 => $"Good morning, {Auth.DisplayName}",
+        < 18 => $"Good afternoon, {Auth.DisplayName}",
+        _ => $"Good evening, {Auth.DisplayName}"
     };
 
     private IEnumerable<Book> Filtered

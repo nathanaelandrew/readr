@@ -1,0 +1,321 @@
+@page "/account"
+@implements IDisposable
+@inject AuthService Auth
+@inject LibraryService Library
+@inject UiState Ui
+
+<PageTitle>Account · Readr</PageTitle>
+
+<header>
+    <p class="text-sm font-medium text-muted">Your profile, password and data</p>
+    <h1 class="mt-1 font-serif text-[2rem] leading-tight font-medium tracking-tight sm:text-[2.6rem]"><BlurText Text="Account" /></h1>
+</header>
+
+<div class="mt-7 grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
+    <div class="space-y-5">
+
+        @* ---------- Profile ---------- *@
+        <section class="card p-5 sm:p-7" aria-labelledby="profile-heading">
+            <div class="flex items-center gap-4">
+                <span class="grid size-14 shrink-0 place-items-center rounded-full bg-sage-500 font-serif text-2xl font-semibold text-white shadow-soft">@Auth.Initial</span>
+                <div class="min-w-0">
+                    <h2 id="profile-heading" class="truncate font-serif text-xl font-medium">@Auth.DisplayName</h2>
+                    <p class="truncate text-sm text-muted">@Auth.Email</p>
+                </div>
+            </div>
+
+            <form class="mt-6 space-y-4" @onsubmit="SaveNameAsync" @onsubmit:preventDefault novalidate>
+                <div>
+                    <label class="label" for="display-name">Display name</label>
+                    <input id="display-name" class="input" maxlength="40" autocomplete="nickname" placeholder="What should we call you?"
+                           @bind="_name" @bind:event="oninput" />
+                    <p class="mt-1.5 text-xs text-muted">Shown in the menu and your greeting. Only you can see it.</p>
+                </div>
+                <div>
+                    <label class="label" for="email">Email</label>
+                    <input id="email" class="input cursor-not-allowed opacity-70" value="@Auth.Email" disabled />
+                </div>
+
+                @if (_nameError is not null)
+                {
+                    <p class="flex items-center gap-2 rounded-2xl bg-peach-50 px-4 py-3 text-sm font-medium text-peach-600" role="alert">
+                        <Icon Name="info" Class="size-4" /> @_nameError
+                    </p>
+                }
+
+                <div class="flex justify-end">
+                    <button type="submit" class="btn btn-primary" disabled="@(_savingName || _name.Trim() == Auth.DisplayName)">
+                        @if (_savingName)
+                        {
+                            <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                        }
+                        Save name
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        @* ---------- Password ---------- *@
+        <section class="card p-5 sm:p-7" aria-labelledby="password-heading">
+            <div class="flex items-start gap-3">
+                <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-sage-100 text-sage-600"><Icon Name="lock" Class="size-5" /></span>
+                <div>
+                    <h2 id="password-heading" class="font-serif text-xl font-medium">Password</h2>
+                    <p class="text-sm text-muted">Use at least 6 characters. A short sentence is easy to remember.</p>
+                </div>
+            </div>
+
+            <form class="mt-6 space-y-4" @onsubmit="SavePasswordAsync" @onsubmit:preventDefault novalidate>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="label" for="new-password">New password</label>
+                        <div class="relative">
+                            <input id="new-password" class="input pr-12" type="@(_showPassword ? "text" : "password")" autocomplete="new-password"
+                                   @bind="_password" @bind:event="oninput" />
+                            <button type="button" class="icon-btn absolute inset-y-0 right-1 my-auto size-9" tabindex="-1"
+                                    aria-label="@(_showPassword ? "Hide password" : "Show password")" @onclick="() => _showPassword = !_showPassword">
+                                <Icon Name="@(_showPassword ? "eye-off" : "eye")" Class="size-4.5" />
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="label" for="confirm-password">Type it again</label>
+                        <input id="confirm-password" class="input" type="@(_showPassword ? "text" : "password")" autocomplete="new-password"
+                               @bind="_confirm" @bind:event="oninput" />
+                    </div>
+                </div>
+
+                @if (_passwordError is not null)
+                {
+                    <p class="flex items-center gap-2 rounded-2xl bg-peach-50 px-4 py-3 text-sm font-medium text-peach-600" role="alert">
+                        <Icon Name="info" Class="size-4" /> @_passwordError
+                    </p>
+                }
+
+                <div class="flex justify-end">
+                    <button type="submit" class="btn btn-primary" disabled="@(_savingPassword || _password.Length == 0)">
+                        @if (_savingPassword)
+                        {
+                            <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                        }
+                        Update password
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        @* ---------- Danger zone ---------- *@
+        <section class="card border-peach-300 p-5 sm:p-7" aria-labelledby="danger-heading">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div class="flex flex-1 items-start gap-3">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-peach-100 text-peach-600"><Icon Name="trash" Class="size-5" /></span>
+                    <div>
+                        <h2 id="danger-heading" class="font-serif text-xl font-medium">Delete account</h2>
+                        <p class="text-sm text-muted">Removes your account, every book file, your notes and your streak. This can't be undone.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-danger shrink-0" @onclick="OpenDelete">Delete account</button>
+            </div>
+        </section>
+    </div>
+
+    @* ---------- Side column ---------- *@
+    <aside class="space-y-5">
+        <section class="card p-5 sm:p-6" aria-label="Your library">
+            <p class="eyebrow">Your library</p>
+            <dl class="mt-4 grid grid-cols-3 gap-3 text-center">
+                <div class="rounded-2xl bg-sage-50 px-2 py-3">
+                    <dt class="text-[11px] font-medium text-muted">Books</dt>
+                    <dd class="mt-1 font-serif text-2xl font-semibold">@Library.Books.Count</dd>
+                </div>
+                <div class="rounded-2xl bg-sage-50 px-2 py-3">
+                    <dt class="text-[11px] font-medium text-muted">Blooms</dt>
+                    <dd class="mt-1 font-serif text-2xl font-semibold">@Library.CountStage(GrowthStage.Bloom)</dd>
+                </div>
+                <div class="rounded-2xl bg-sage-50 px-2 py-3">
+                    <dt class="text-[11px] font-medium text-muted">Notes</dt>
+                    <dd class="mt-1 font-serif text-2xl font-semibold">@Library.AllNotes.Count()</dd>
+                </div>
+            </dl>
+
+            <div class="mt-5">
+                <div class="flex items-center justify-between text-xs text-muted">
+                    <span>Storage used</span>
+                    <span class="font-semibold text-ink">@SizeLabel(UsedBytes) of 1 GB</span>
+                </div>
+                <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-sage-100">
+                    <div class="h-full rounded-full bg-sage-500" style="width:@(Math.Max(UsedPercent, 1))%"></div>
+                </div>
+            </div>
+
+            @if (Auth.MemberSince is { } since)
+            {
+                <p class="mt-5 flex items-center gap-2 text-xs text-muted">
+                    <Icon Name="calendar" Class="size-4" /> Gardening since @since.ToLocalTime().ToString("MMMM yyyy")
+                </p>
+            }
+        </section>
+
+        <section class="card p-5 sm:p-6" aria-labelledby="devices-heading">
+            <div class="flex items-start gap-3">
+                <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-sage-100 text-sage-600"><Icon Name="devices" Class="size-5" /></span>
+                <div>
+                    <h2 id="devices-heading" class="font-serif text-lg font-medium">Signed-in devices</h2>
+                    <p class="text-sm text-muted">Lost a phone or used a shared computer? Sign out everywhere at once.</p>
+                </div>
+            </div>
+            <div class="mt-5 grid gap-2">
+                <button type="button" class="btn btn-ghost w-full" @onclick="() => Auth.SignOutAsync()">
+                    <Icon Name="log-out" Class="size-4" /> Sign out on this device
+                </button>
+                <button type="button" class="btn btn-soft w-full" @onclick="() => _confirmEverywhere = true">
+                    <Icon Name="devices" Class="size-4" /> Sign out everywhere
+                </button>
+            </div>
+        </section>
+    </aside>
+</div>
+
+@* ---------- Dialogs ---------- *@
+<ConfirmDialog Show="_confirmEverywhere"
+               IconName="log-out"
+               Title="Sign out everywhere?"
+               Message="You'll be signed out on every phone, tablet and computer, including this one."
+               ConfirmText="Sign out everywhere"
+               CancelText="Cancel"
+               OnConfirm="SignOutEverywhereAsync"
+               OnCancel="() => _confirmEverywhere = false" />
+
+<Modal Show="_deleting" OnClose="CloseDelete" MaxWidth="sm:max-w-md">
+    <ChildContent>
+        <div class="flex flex-col items-center px-2 pt-3 text-center sm:pt-2">
+            <span class="grid size-14 place-items-center rounded-full bg-peach-100 text-peach-600">
+                <Icon Name="trash" Class="size-6" />
+            </span>
+            <h2 class="mt-4 font-serif text-2xl font-medium tracking-tight">Delete your account?</h2>
+            <p class="mt-2 max-w-sm text-sm leading-relaxed text-muted">
+                Your @Library.Books.Count @(Library.Books.Count == 1 ? "book" : "books"), their files and every note will be gone for good.
+            </p>
+        </div>
+        <div class="mt-5">
+            <label class="label" for="delete-confirm">Type DELETE to confirm</label>
+            <input id="delete-confirm" class="input" autocomplete="off" @bind="_deleteText" @bind:event="oninput" disabled="@_deleteBusy" />
+        </div>
+        @if (_deleteError is not null)
+        {
+            <p class="mt-3 flex items-center gap-2 rounded-2xl bg-peach-50 px-4 py-3 text-sm font-medium text-peach-600" role="alert">
+                <Icon Name="info" Class="size-4" /> @_deleteError
+            </p>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-ghost" @onclick="CloseDelete" disabled="@_deleteBusy">Keep my account</button>
+        <button type="button" class="btn btn-danger" @onclick="DeleteAsync" disabled="@(_deleteText.Trim() != "DELETE" || _deleteBusy)">
+            @if (_deleteBusy)
+            {
+                <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+            }
+            Delete forever
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    private string _name = "", _password = "", _confirm = "", _deleteText = "";
+    private string? _nameError, _passwordError, _deleteError;
+    private bool _savingName, _savingPassword, _showPassword, _confirmEverywhere, _deleting, _deleteBusy;
+
+    private long UsedBytes => Library.Books.Sum(b => b.FileSize);
+    private double UsedPercent => Math.Min(100, UsedBytes / (1024.0 * 1024 * 1024) * 100);
+
+    protected override void OnInitialized()
+    {
+        _name = Auth.DisplayName;
+        Library.Changed += Refresh;
+        Auth.Changed += Refresh;
+    }
+
+    private async Task SaveNameAsync()
+    {
+        _nameError = null;
+        var name = _name.Trim();
+        if (name.Length == 0) { _nameError = "Enter a name."; return; }
+        if (name.Length > 40) { _nameError = "Keep it under 40 characters."; return; }
+
+        _savingName = true;
+        var result = await Auth.UpdateDisplayNameAsync(name);
+        _savingName = false;
+
+        if (result.Ok) { _name = name; Ui.ShowToast("Name saved", "check"); }
+        else _nameError = result.Error;
+    }
+
+    private async Task SavePasswordAsync()
+    {
+        _passwordError = null;
+        if (_password.Length < 6) { _passwordError = "Your password needs at least 6 characters."; return; }
+        if (_password != _confirm) { _passwordError = "The two passwords don't match."; return; }
+
+        _savingPassword = true;
+        var result = await Auth.UpdatePasswordAsync(_password);
+        _savingPassword = false;
+
+        if (result.Ok)
+        {
+            _password = _confirm = "";
+            Ui.ShowToast("Password updated", "lock");
+        }
+        else _passwordError = result.Error;
+    }
+
+    private async Task SignOutEverywhereAsync()
+    {
+        _confirmEverywhere = false;
+        await Auth.SignOutAsync(everywhere: true);
+    }
+
+    private void OpenDelete()
+    {
+        _deleteText = "";
+        _deleteError = null;
+        _deleting = true;
+    }
+
+    private void CloseDelete()
+    {
+        if (!_deleteBusy) _deleting = false;
+    }
+
+    private async Task DeleteAsync()
+    {
+        _deleteError = null;
+        _deleteBusy = true;
+
+        // Files first (storage can't be cleaned from SQL), then the account and its rows.
+        await Library.DeleteAllFilesAsync();
+        var result = await Auth.DeleteAccountAsync();
+
+        if (!result.Ok)
+        {
+            _deleteError = result.Error;
+            _deleteBusy = false;
+        }
+        // On success AuthService has already gone to the sign-in page.
+    }
+
+    private static string SizeLabel(long bytes) => bytes switch
+    {
+        >= 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024 * 1024):0.0} GB",
+        >= 1024L * 1024 => $"{bytes / (1024.0 * 1024):0.0} MB",
+        >= 1024 => $"{bytes / 1024.0:0} KB",
+        _ => $"{bytes} B"
+    };
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Library.Changed -= Refresh;
+        Auth.Changed -= Refresh;
+    }
+}

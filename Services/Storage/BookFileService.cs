@@ -120,6 +120,36 @@ public sealed class BookFileService(Supabase.Client client, AuthService auth, Re
         catch (Exception ex) { Console.Error.WriteLine($"Couldn't remove files: {ex.Message}"); }
     }
 
+    public async Task RemoveAllMineAsync(IEnumerable<string?> knownPaths)
+    {
+        var paths = knownPaths.Where(p => !string.IsNullOrEmpty(p)).Cast<string>().ToHashSet();
+        var me = auth.UserId?.ToString();
+
+        if (me is not null)
+        {
+            try
+            {
+                var bucket = client.Storage.From(Bucket);
+                var options = new Supabase.Storage.SearchOptions { Limit = 1000 };
+
+                // <user id>/<book id>/<file>
+                foreach (var item in await bucket.List(me, options) ?? new())
+                {
+                    if (string.IsNullOrEmpty(item.Name)) continue;
+                    if (!item.IsFolder) { paths.Add($"{me}/{item.Name}"); continue; }
+
+                    foreach (var file in await bucket.List($"{me}/{item.Name}", options) ?? new())
+                        if (!string.IsNullOrEmpty(file.Name) && !file.IsFolder)
+                            paths.Add($"{me}/{item.Name}/{file.Name}");
+                }
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"Couldn't list files: {ex.Message}"); }
+        }
+
+        foreach (var chunk in paths.Chunk(100))
+            await RemoveAsync(chunk);
+    }
+
     private async Task Upload(string path, byte[] bytes, string contentType)
     {
         try

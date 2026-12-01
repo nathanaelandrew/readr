@@ -3,23 +3,26 @@
 @inject AuthService Auth
 @inject NavigationManager Nav
 
-<PageTitle>@(_mode == Mode.SignIn ? "Sign in" : "Create account") · Readr</PageTitle>
+<PageTitle>@PageName · Readr</PageTitle>
 
 <div class="flex justify-center"><Logo /></div>
 
 <div class="mt-8 text-center">
     <h1 class="font-serif text-[2rem] leading-tight font-medium tracking-tight">
-        @(_mode == Mode.SignIn ? "Welcome back" : "Plant your first book")
+        @(_mode switch { Mode.SignIn => "Welcome back", Mode.SignUp => "Plant your first book", _ => "Forgot your password?" })
     </h1>
     <p class="mt-2 text-sm text-muted">
-        @(_mode == Mode.SignIn
-            ? "Sign in to tend your reading garden."
-            : "Make an account so your garden follows you to any device.")
+        @(_mode switch
+        {
+            Mode.SignIn => "Sign in to tend your reading garden.",
+            Mode.SignUp => "Make an account so your garden follows you to any device.",
+            _ => "No worries. We'll email you a link to choose a new one."
+        })
     </p>
 </div>
 
 <div class="card mt-7 p-6 sm:p-8">
-    @if (_checkEmail)
+    @if (_sent is not null)
     {
         <div class="animate-pop text-center">
             <span class="mx-auto grid size-14 place-items-center rounded-full bg-sage-100 text-sage-600">
@@ -27,51 +30,76 @@
             </span>
             <h2 class="mt-4 font-serif text-2xl font-medium">Check your inbox</h2>
             <p class="mt-2 text-sm leading-relaxed text-muted">
-                We sent a confirmation link to <span class="font-semibold text-ink">@_email</span>.
-                Open it, then come back here and sign in.
+                @if (_sent == Sent.Confirmation)
+                {
+                    <text>We sent a confirmation link to <span class="font-semibold text-ink">@_email</span>. Open it, then come back here and sign in.</text>
+                }
+                else
+                {
+                    <text>If <span class="font-semibold text-ink">@_email</span> has a Readr account, a reset link is on its way. It can take a minute, and it might land in spam.</text>
+                }
             </p>
-            <button type="button" class="btn btn-ghost mt-6 w-full" @onclick="BackToSignIn">Back to sign in</button>
+            <button type="button" class="btn btn-ghost mt-6 w-full" @onclick="() => Switch(Mode.SignIn)">Back to sign in</button>
         </div>
     }
     else
     {
-        <div class="segmented flex w-full shadow-none!" role="tablist">
-            <button type="button" role="tab" aria-selected="@(_mode == Mode.SignIn ? "true" : "false")"
-                    class="segmented-item flex-1 justify-center @(_mode == Mode.SignIn ? "segmented-item-active" : "")"
-                    @onclick="() => Switch(Mode.SignIn)">Sign in</button>
-            <button type="button" role="tab" aria-selected="@(_mode == Mode.SignUp ? "true" : "false")"
-                    class="segmented-item flex-1 justify-center @(_mode == Mode.SignUp ? "segmented-item-active" : "")"
-                    @onclick="() => Switch(Mode.SignUp)">Create account</button>
-        </div>
+        if (_mode != Mode.Forgot)
+        {
+            <div class="segmented flex w-full shadow-none!" role="tablist">
+                <button type="button" role="tab" aria-selected="@(_mode == Mode.SignIn ? "true" : "false")"
+                        class="segmented-item flex-1 justify-center @(_mode == Mode.SignIn ? "segmented-item-active" : "")"
+                        @onclick="() => Switch(Mode.SignIn)">Sign in</button>
+                <button type="button" role="tab" aria-selected="@(_mode == Mode.SignUp ? "true" : "false")"
+                        class="segmented-item flex-1 justify-center @(_mode == Mode.SignUp ? "segmented-item-active" : "")"
+                        @onclick="() => Switch(Mode.SignUp)">Create account</button>
+            </div>
+        }
 
-        @if (Confirmed == "1")
+        if (Confirmed == "1" && _mode == Mode.SignIn)
         {
             <p class="mt-5 flex items-center gap-2 rounded-2xl bg-sage-100 px-4 py-3 text-sm font-medium text-sage-700">
                 <Icon Name="check" Class="size-4" /> Email confirmed. Sign in to continue.
             </p>
         }
+        if (Deleted == "1" && _mode == Mode.SignIn)
+        {
+            <p class="mt-5 flex items-center gap-2 rounded-2xl bg-sage-100 px-4 py-3 text-sm font-medium text-sage-700">
+                <Icon Name="check" Class="size-4" /> Your account and books were deleted. Take care!
+            </p>
+        }
 
-        <form class="mt-6 space-y-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+        <form class="@(_mode == Mode.Forgot ? "" : "mt-6") space-y-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
             <div>
                 <label class="label" for="email">Email</label>
                 <input id="email" class="input" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"
                        @bind="_email" @bind:event="oninput" />
             </div>
 
-            <div>
-                <label class="label" for="password">Password</label>
-                <div class="relative">
-                    <input id="password" class="input pr-12" type="@(_showPassword ? "text" : "password")"
-                           autocomplete="@(_mode == Mode.SignIn ? "current-password" : "new-password")"
-                           placeholder="@(_mode == Mode.SignUp ? "At least 6 characters" : "")"
-                           @bind="_password" @bind:event="oninput" />
-                    <button type="button" class="icon-btn absolute inset-y-0 right-1 my-auto size-9" tabindex="-1"
-                            aria-label="@(_showPassword ? "Hide password" : "Show password")"
-                            @onclick="() => _showPassword = !_showPassword">
-                        <Icon Name="@(_showPassword ? "eye-off" : "eye")" Class="size-4.5" />
-                    </button>
+            @if (_mode != Mode.Forgot)
+            {
+                <div>
+                    <div class="flex items-baseline justify-between">
+                        <label class="label" for="password">Password</label>
+                        @if (_mode == Mode.SignIn)
+                        {
+                            <button type="button" class="mb-1.5 text-xs font-semibold text-sage-600 hover:text-sage-700"
+                                    @onclick="() => Switch(Mode.Forgot)">Forgot password?</button>
+                        }
+                    </div>
+                    <div class="relative">
+                        <input id="password" class="input pr-12" type="@(_showPassword ? "text" : "password")"
+                               autocomplete="@(_mode == Mode.SignIn ? "current-password" : "new-password")"
+                               placeholder="@(_mode == Mode.SignUp ? "At least 6 characters" : "")"
+                               @bind="_password" @bind:event="oninput" />
+                        <button type="button" class="icon-btn absolute inset-y-0 right-1 my-auto size-9" tabindex="-1"
+                                aria-label="@(_showPassword ? "Hide password" : "Show password")"
+                                @onclick="() => _showPassword = !_showPassword">
+                            <Icon Name="@(_showPassword ? "eye-off" : "eye")" Class="size-4.5" />
+                        </button>
+                    </div>
                 </div>
-            </div>
+            }
 
             @if (_error is not null)
             {
@@ -87,10 +115,17 @@
                 }
                 else
                 {
-                    <Icon Name="@(_mode == Mode.SignIn ? "book-open" : "sprout")" Class="size-4.5" />
+                    <Icon Name="@(_mode switch { Mode.SignIn => "book-open", Mode.SignUp => "sprout", _ => "mail" })" Class="size-4.5" />
                 }
-                @(_mode == Mode.SignIn ? "Sign in" : "Create account")
+                @(_mode switch { Mode.SignIn => "Sign in", Mode.SignUp => "Create account", _ => "Send reset link" })
             </button>
+
+            @if (_mode == Mode.Forgot)
+            {
+                <button type="button" class="btn btn-ghost w-full" @onclick="() => Switch(Mode.SignIn)">
+                    <Icon Name="chevron-left" Class="size-4" /> Back to sign in
+                </button>
+            }
         </form>
     }
 </div>
@@ -100,29 +135,31 @@
 @code {
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery] public string? Confirmed { get; set; }
+    [SupplyParameterFromQuery] public string? Deleted { get; set; }
+    [SupplyParameterFromQuery] public string? Forgot { get; set; }
 
-    private enum Mode { SignIn, SignUp }
+    private enum Mode { SignIn, SignUp, Forgot }
+    private enum Sent { Confirmation, Reset }
 
     private Mode _mode = Mode.SignIn;
+    private Sent? _sent;
     private string _email = "", _password = "";
-    private bool _showPassword, _busy, _checkEmail;
+    private bool _showPassword, _busy;
     private string? _error;
+
+    private string PageName => _mode switch { Mode.SignIn => "Sign in", Mode.SignUp => "Create account", _ => "Reset password" };
 
     protected override void OnInitialized()
     {
-        if (Auth.IsSignedIn) GoBack();
+        if (Auth.IsSignedIn) { GoBack(); return; }
+        if (Forgot == "1") _mode = Mode.Forgot;
     }
 
     private void Switch(Mode mode)
     {
         _mode = mode;
+        _sent = null;
         _error = null;
-    }
-
-    private void BackToSignIn()
-    {
-        _checkEmail = false;
-        _mode = Mode.SignIn;
     }
 
     private async Task SubmitAsync()
@@ -130,17 +167,22 @@
         _error = null;
         var email = _email.Trim();
         if (email.Length < 5 || !email.Contains('@') || !email.Contains('.')) { _error = "Enter a valid email address."; return; }
-        if (_password.Length < 6) { _error = "Your password needs at least 6 characters."; return; }
+        if (_mode != Mode.Forgot && _password.Length < 6) { _error = "Your password needs at least 6 characters."; return; }
 
         _busy = true;
         try
         {
-            var result = _mode == Mode.SignIn
-                ? await Auth.SignInAsync(email, _password)
-                : await Auth.SignUpAsync(email, _password);
+            var result = _mode switch
+            {
+                Mode.SignIn => await Auth.SignInAsync(email, _password),
+                Mode.SignUp => await Auth.SignUpAsync(email, _password),
+                _ => await Auth.SendPasswordResetAsync(email)
+            };
 
             if (!result.Ok) { _error = result.Error; return; }
-            if (result.NeedsEmailConfirmation) { _checkEmail = true; _password = ""; return; }
+
+            if (_mode == Mode.Forgot) { _sent = Sent.Reset; return; }
+            if (result.NeedsEmailConfirmation) { _sent = Sent.Confirmation; _password = ""; return; }
 
             GoBack();
         }

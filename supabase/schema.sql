@@ -162,3 +162,21 @@ create policy "books: update own files" on storage.objects
 create policy "books: delete own files" on storage.objects
   for delete to authenticated
   using (bucket_id = 'books' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+  -- ---------------------------------------------------------------------
+-- 5. Delete my account
+--    Deletes the signed-in user. Their books, notes and reading days go
+--    with it (on delete cascade). The app removes their files first.
+-- ---------------------------------------------------------------------
+
+create or replace function public.delete_my_account()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  delete from auth.users where id = auth.uid();
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant  execute on function public.delete_my_account() to authenticated;

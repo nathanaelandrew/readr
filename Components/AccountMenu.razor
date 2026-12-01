@@ -1,23 +1,24 @@
+@implements IDisposable
 @inject AuthService Auth
 
-@* Who's signed in + "Sign out". Compact = just the avatar (mobile top bar). *@
+@* Who's signed in, a link to Account settings, and "Sign out". Compact = just the avatar (mobile top bar). *@
 
 <div class="relative @Class">
     @if (Compact)
     {
-        <button type="button" class="grid size-9 place-items-center rounded-full bg-sage-500 text-sm font-semibold text-white uppercase shadow-soft transition active:scale-95"
+        <button type="button" class="grid size-9 place-items-center rounded-full bg-sage-500 text-sm font-semibold text-white shadow-soft transition active:scale-95"
                 aria-label="Account" aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
-            @Initial
+            @Auth.Initial
         </button>
     }
     else
     {
         <button type="button" class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition hover:bg-sage-100"
                 aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
-            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-sage-500 text-sm font-semibold text-white uppercase">@Initial</span>
+            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-sage-500 text-sm font-semibold text-white">@Auth.Initial</span>
             <span class="min-w-0 flex-1">
-                <span class="block text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">Signed in</span>
-                <span class="block truncate text-sm font-medium text-ink">@Auth.Email</span>
+                <span class="block truncate text-sm font-semibold text-ink">@Auth.DisplayName</span>
+                <span class="block truncate text-xs text-muted">@Auth.Email</span>
             </span>
             <Icon Name="chevron-down" Class="@($"size-4 text-muted transition {(_open ? "rotate-180" : "")}")" />
         </button>
@@ -31,8 +32,15 @@
                     @(Compact ? "top-[calc(100%+0.5rem)] right-0" : "bottom-[calc(100%+0.5rem)] left-0 w-full")">
             @if (Compact)
             {
-                <p class="truncate px-3 pt-2 pb-2.5 text-xs text-muted">@Auth.Email</p>
+                <div class="px-3 pt-2 pb-2.5">
+                    <p class="truncate text-sm font-semibold text-ink">@Auth.DisplayName</p>
+                    <p class="truncate text-xs text-muted">@Auth.Email</p>
+                </div>
             }
+            <a href="account" role="menuitem" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-sage-100"
+               @onclick="() => _open = false">
+                <Icon Name="user" Class="size-4 text-muted" /> Account settings
+            </a>
             <button type="button" role="menuitem" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-sage-100"
                     @onclick="SignOutAsync">
                 <Icon Name="log-out" Class="size-4 text-muted" /> Sign out
@@ -46,7 +54,8 @@
     [Parameter] public string Class { get; set; } = "";
 
     private bool _open;
-    private string Initial => string.IsNullOrEmpty(Auth.Email) ? "?" : Auth.Email[..1];
+
+    protected override void OnInitialized() => Auth.Changed += Refresh;   // name changes show right away
 
     private void Toggle() => _open = !_open;
 
@@ -55,4 +64,7 @@
         _open = false;
         await Auth.SignOutAsync();
     }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Auth.Changed -= Refresh;
 }
