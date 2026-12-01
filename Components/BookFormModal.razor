@@ -1,5 +1,7 @@
 @using System.Globalization
 @inject BookFileService Files
+@inject LibraryService Library
+@inject UiState Ui
 @* Create (upload a PDF/EPUB) and Update (edit details / replace file) share this sheet. *@
 
 <Modal Show="Show" OnClose="OnClose" MaxWidth="sm:max-w-2xl"
@@ -95,11 +97,12 @@
                 <div>
                     <span class="label">Mood shelves</span>
                     <div class="flex flex-wrap gap-2">
-                        @foreach (var mood in Moods.All)
+                        @foreach (var mood in Library.Shelves)
                         {
                             var m = mood;
                             <MoodChip Mood="m" Selected="_moods.Contains(m.Name)" OnClick="() => ToggleMood(m.Name)" />
                         }
+                        <NewShelfChip OnClick="() => Ui.RequestNewShelf(AddNewShelf)" />
                     </div>
                 </div>
 
@@ -242,6 +245,13 @@
     private void ToggleMood(string mood)
     {
         if (!_moods.Remove(mood)) _moods.Add(mood);
+    }
+    
+    // A shelf made from inside this form goes straight onto the book
+    private void AddNewShelf(Mood shelf)
+    {
+        _moods.Add(shelf.Name);
+        InvokeAsync(StateHasChanged);
     }
 
     private async Task Save()

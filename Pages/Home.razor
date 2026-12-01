@@ -117,11 +117,12 @@
                        @(string.IsNullOrEmpty(Mood) ? "border-transparent bg-ink text-white" : "border-sage-200 bg-white text-muted hover:text-ink")">
             All books <span class="text-xs opacity-70">@Library.Books.Count</span>
         </button>
-        @foreach (var mood in Moods.All)
+        @foreach (var mood in Library.Shelves)
         {
             var m = mood;
             <MoodChip Mood="m" Selected="Mood == m.Name" Count="Library.CountMood(m.Name)" OnClick="() => SetMood(Mood == m.Name ? null : m.Name)" />
         }
+        <NewShelfChip OnClick="() => Ui.RequestNewShelf(shelf => SetMood(shelf.Name))" />
     </div>
 </section>
 
@@ -133,7 +134,15 @@
         <span class="font-semibold text-ink">@books.Count</span> @(books.Count == 1 ? "book" : "books")
         @if (!string.IsNullOrEmpty(Mood))
         {
-            <span> on your <span class="font-semibold @Moods.Get(Mood).Text">@Mood</span> shelf</span>
+            var shelf = Library.GetMood(Mood);
+            <span> on your <span class="font-semibold" style="@shelf.TextStyle">@Mood</span> shelf</span>
+            if (shelf.IsCustom)
+            {
+                <button type="button" class="ml-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-muted transition hover:bg-white hover:text-ink"
+                        @onclick="() => Ui.RequestEditShelf(shelf, updated => SetMood(updated.Name))">
+                    <Icon Name="pencil" Class="size-3" /> Edit
+                </button>
+            }
         }
     </p>
     @if (IsGarden)

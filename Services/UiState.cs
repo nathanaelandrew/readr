@@ -1,6 +1,11 @@
+using Readr.Models;
+
 namespace Readr.Services;
 
 public enum ToastKind { Info, Error }
+
+/// <summary>Open the shelf editor: Editing = null makes a new shelf. OnSaved gets the new/updated shelf.</summary>
+public sealed record ShelfEditorRequest(Mood? Editing, Action<Mood>? OnSaved);
 
 /// <summary>One message at the bottom of the screen, optionally with a button such as "Undo".</summary>
 public sealed record ToastMessage(int Id, string Text, string Icon, ToastKind Kind, string? ActionLabel, Action? Action, int DurationMs);
@@ -10,6 +15,7 @@ public class UiState
 {
     public event Action? AddBookRequested;
     public event Action? ToastChanged;
+    public event Action<ShelfEditorRequest>? ShelfEditorRequested;
 
     /// <summary>The toast on screen right now, or null.</summary>
     public ToastMessage? Toast { get; private set; }
@@ -18,6 +24,13 @@ public class UiState
     private int _nextId;
 
     public void RequestAddBook() => AddBookRequested?.Invoke();
+
+    /// <param name="onCreated">Called with the new shelf, e.g. to put the current book on it.</param>
+    public void RequestNewShelf(Action<Mood>? onCreated = null)
+        => ShelfEditorRequested?.Invoke(new ShelfEditorRequest(null, onCreated));
+
+    public void RequestEditShelf(Mood shelf, Action<Mood>? onSaved = null)
+        => ShelfEditorRequested?.Invoke(new ShelfEditorRequest(shelf, onSaved));
 
     /// <param name="actionLabel">Text of an optional button, e.g. "Undo".</param>
     /// <param name="action">What the button does. The toast closes when it's pressed.</param>

@@ -1,0 +1,211 @@
+@implements IDisposable
+@inject LibraryService Library
+@inject UiState Ui
+
+@* Create or edit one of the user's own mood shelves: a name and a colour.
+   Lives once in MainLayout; any page opens it with Ui.RequestNewShelf() or Ui.RequestEditShelf(shelf). *@
+
+<Modal Show="_show" OnClose="Close" MaxWidth="sm:max-w-md"
+       Title="@(_editing is null ? "New mood shelf" : "Edit shelf")"
+       Subtitle="@(_editing is null ? "Name it anything. Books on it bloom in its colour." : null)">
+    <ChildContent>
+        @if (_confirmDelete && _editing is not null)
+        {
+            var count = Library.CountMood(_editing.Name);
+            <div class="animate-fade-in py-2 text-center">
+                <span class="mx-auto grid size-14 place-items-center rounded-full bg-peach-100 text-peach-600">
+                    <Icon Name="trash" Class="size-6" />
+                </span>
+                <h3 class="mt-4 font-serif text-xl font-medium">Delete the @_editing.Name shelf?</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">
+                    @if (count == 0)
+                    {
+                        <text>No books are on it.</text>
+                    }
+                    else
+                    {
+                        <text>Your @count @(count == 1 ? "book stays" : "books stay") in your library. They're just taken off this shelf.</text>
+                    }
+                </p>
+            </div>
+        }
+        else
+        {
+            <form id="shelf-form" class="space-y-5" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
+                <div>
+                    <div class="flex items-baseline justify-between">
+                        <label class="label" for="shelf-name">Name</label>
+                        <span class="mb-1.5 text-[11px] text-muted">@_name.Trim().Length / @Moods.MaxNameLength</span>
+                    </div>
+                    <input id="shelf-name" class="input" maxlength="@Moods.MaxNameLength" autocomplete="off"
+                           placeholder="e.g. Rainy days, Book club, Re-reads" @bind="_name" @bind:event="oninput" />
+                </div>
+
+                <div>
+                    <span class="label">Colour</span>
+                    <div class="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Shelf colour">
+                        @foreach (var (label, hex) in Moods.Swatches)
+                        {
+                            var h = hex;
+                            var on = string.Equals(_color, h, StringComparison.OrdinalIgnoreCase);
+                            <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" aria-label="@label" title="@label"
+                                    class="grid size-9 place-items-center rounded-full ring-offset-2 ring-offset-white transition active:scale-90 @(on ? "ring-2" : "hover:scale-110")"
+                                    style="background-color:@h; --tw-ring-color:@h" @onclick="() => _color = h">
+                                @if (on)
+                                {
+                                    <Icon Name="check" Class="size-4 text-white" />
+                                }
+                            </button>
+                        }
+
+                        @* any other colour *@
+                        <label title="Pick any colour"
+                               class="relative grid size-9 cursor-pointer place-items-center overflow-hidden rounded-full ring-offset-2 ring-offset-white transition hover:scale-110 @(IsCustomColor ? "ring-2" : "")"
+                               style="@(IsCustomColor ? $"background-color:{_color}; --tw-ring-color:{_color}" : "background:conic-gradient(#E07A6F,#E2BC58,#97AE55,#5FA59C,#7F8FD0,#C27BB0,#E07A6F)")">
+                            <input type="color" class="absolute inset-0 size-full cursor-pointer opacity-0" aria-label="Pick any colour"
+                                   value="@_color" @oninput="e => _color = ColorMath.Normalize(e.Value?.ToString())" />
+                            <Icon Name="@(IsCustomColor ? "check" : "plus")" Class="pointer-events-none size-4 text-white" />
+                        </label>
+                    </div>
+                </div>
+
+                @* live preview *@
+                <div class="flex items-center gap-4 rounded-2xl bg-sage-50 p-4">
+                    <GardenSprite Stage="GrowthStage.Bloom" Rating="4" Kind="2" Crop="true" Palette="Preview.Flower" Class="h-14 w-16 shrink-0" />
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">Preview</p>
+                        <div class="mt-1.5 flex flex-wrap gap-2">
+                            <MoodChip Mood="Preview" Selected="true" />
+                            <MoodChip Mood="Preview" />
+                        </div>
+                    </div>
+                </div>
+
+                @if (_error is not null)
+                {
+                    <p class="flex items-center gap-2 rounded-2xl bg-peach-50 px-4 py-3 text-sm font-medium text-peach-600" role="alert">
+                        <Icon Name="info" Class="size-4" /> @_error
+                    </p>
+                }
+            </form>
+        }
+    </ChildContent>
+
+    <Footer>
+        @if (_confirmDelete)
+        {
+            <button type="button" class="btn btn-ghost" @onclick="() => _confirmDelete = false" disabled="@_busy">Keep it</button>
+            <button type="button" class="btn btn-danger" @onclick="DeleteAsync" disabled="@_busy">
+                @if (_busy)
+                {
+                    <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                }
+                Delete shelf
+            </button>
+        }
+        else
+        {
+            if (_editing is not null)
+            {
+                <button type="button" class="btn btn-ghost text-peach-600 hover:border-peach-300 hover:bg-peach-50 sm:mr-auto"
+                        @onclick="() => { _confirmDelete = true; _error = null; }">
+                    <Icon Name="trash" Class="size-4" /> Delete
+                </button>
+            }
+            <button type="button" class="btn btn-ghost" @onclick="Close">Cancel</button>
+            <button type="submit" form="shelf-form" class="btn btn-primary" disabled="@_busy">
+                @if (_busy)
+                {
+                    <span class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                }
+                else
+                {
+                    <Icon Name="check" Class="size-4" />
+                }
+                @(_editing is null ? "Create shelf" : "Save changes")
+            </button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    private bool _show, _busy, _confirmDelete;
+    private Mood? _editing;
+    private Action<Mood>? _onSaved;
+    private string _name = "", _color = Moods.Swatches[7].Hex;
+    private string? _error;
+
+    private bool IsCustomColor => !Moods.Swatches.Any(s => string.Equals(s.Hex, _color, StringComparison.OrdinalIgnoreCase));
+    private Mood Preview => Mood.FromColor(string.IsNullOrWhiteSpace(_name) ? "Your shelf" : _name.Trim(), _color);
+
+    protected override void OnInitialized() => Ui.ShelfEditorRequested += Open;
+
+    private void Open(ShelfEditorRequest request)
+    {
+        _editing = request.Editing;
+        _onSaved = request.OnSaved;
+        _name = _editing?.Name ?? "";
+        // a fresh colour for each new shelf, so they don't all look the same
+        _color = _editing?.Dot ?? Moods.Swatches[(Library.Shelves.Count + 3) % Moods.Swatches.Count].Hex;
+        _error = null;
+        _confirmDelete = false;
+        _busy = false;
+        _show = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void Close()
+    {
+        if (!_busy) _show = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = Library.CheckShelfName(_name, _editing);
+        if (_error is not null) return;
+
+        _busy = true;
+        try
+        {
+            var shelf = _editing is null
+                ? await Library.CreateShelfAsync(_name, _color)
+                : await Library.UpdateShelfAsync(_editing, _name, _color);
+
+            _show = false;
+            Ui.ShowToast(_editing is null ? $"{shelf.Name} shelf created" : "Shelf updated", "tag");
+            _onSaved?.Invoke(shelf);
+        }
+        catch (LibraryException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_editing is null) return;
+        _busy = true;
+        try
+        {
+            var name = _editing.Name;
+            await Library.DeleteShelfAsync(_editing);
+            _show = false;
+            Ui.ShowToast($"{name} shelf deleted", "trash");
+        }
+        catch (LibraryException ex)
+        {
+            _confirmDelete = false;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => Ui.ShelfEditorRequested -= Open;
+}

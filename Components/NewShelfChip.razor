@@ -1,0 +1,9 @@
+@* Dashed "+ New shelf" pill shown at the end of every list of mood shelves. *@
+<button type="button" @onclick="OnClick"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-sage-300 px-3.5 py-1.5 text-sm font-medium text-muted transition hover:border-sage-500 hover:bg-white hover:text-ink">
+    <Icon Name="plus" Class="size-3.5" /> New shelf
+</button>
+
+@code {
+    [Parameter] public EventCallback OnClick { get; set; }
+}

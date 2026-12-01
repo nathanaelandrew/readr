@@ -1,4 +1,5 @@
 @using System.Globalization
+@inject LibraryService Library
 @* The reading garden: a floating isometric island of grass tiles.
    Every book is a plant on its own tile; the island grows as the library grows. *@
 
@@ -82,7 +83,7 @@
                 </span>
 
                 <GardenSprite Stage="book.Stage" Rating="book.Rating" Kind="KindOf(book)"
-                              Palette="FlowerColors.For(book)" Class="garden-sprite" />
+                              Palette="Library.FlowerFor(book)" Class="garden-sprite" />
             </a>
         }
 

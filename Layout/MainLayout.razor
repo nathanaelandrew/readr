@@ -31,16 +31,31 @@
         </nav>
 
         <div class="mt-8">
-            <p class="eyebrow px-3">Mood shelves</p>
+            <div class="flex items-center justify-between pr-1 pl-3">
+                <p class="eyebrow">Mood shelves</p>
+                <button type="button" class="icon-btn size-7" aria-label="New mood shelf" title="New shelf" @onclick="() => Ui.RequestNewShelf()">
+                    <Icon Name="plus" Class="size-4" />
+                </button>
+            </div>
             <div class="mt-2 space-y-0.5">
-                @foreach (var m in Moods.All)
+                @foreach (var mood in Library.Shelves)
                 {
-                    <a href="@($"?mood={Uri.EscapeDataString(m.Name)}")"
-                       class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-sage-100 hover:text-ink">
-                        <span class="size-2.5 rounded-full @m.Dot"></span>
-                        @m.Name
-                        <span class="ml-auto text-xs">@Library.CountMood(m.Name)</span>
-                    </a>
+                    var m = mood;
+                    <div class="group relative">
+                        <a href="@($"?mood={Uri.EscapeDataString(m.Name)}")"
+                           class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-sage-100 hover:text-ink">
+                            <span class="size-2.5 shrink-0 rounded-full" style="@m.DotStyle"></span>
+                            <span class="truncate">@m.Name</span>
+                            <span class="ml-auto text-xs transition @(m.IsCustom ? "group-hover:opacity-0" : "")">@Library.CountMood(m.Name)</span>
+                        </a>
+                        @if (m.IsCustom)
+                        {
+                            <button type="button" class="icon-btn absolute inset-y-0 right-1 my-auto size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                                    aria-label="@($"Edit {m.Name} shelf")" title="Edit shelf" @onclick="() => Ui.RequestEditShelf(m)">
+                                <Icon Name="pencil" Class="size-3.5" />
+                            </button>
+                        }
+                    </div>
                 }
             </div>
         </div>
@@ -95,6 +110,7 @@
 </div>
 
 <BookFormModal Show="_adding" OnClose="() => _adding = false" OnSave="CreateBook" />
+<ShelfEditor />
 </AuthGate>
 <ConnectionStatus />
 <ToastHost />

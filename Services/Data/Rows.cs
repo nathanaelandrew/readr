@@ -107,3 +107,22 @@ public class ReadingDayRow : BaseModel
     [Column("day")]
     public DateOnly Day { get; set; }          // Postgres "date" ↔ "2026-11-29"
 }
+
+[Table("mood_shelves")]
+public class ShelfRow : BaseModel
+{
+    [PrimaryKey("id", true)]
+    public Guid Id { get; set; }
+
+    [Column("user_id", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public Guid UserId { get; set; }
+
+    [Column("name")]
+    public string Name { get; set; } = "";
+
+    [Column("color")]
+    public string Color { get; set; } = "#7A9E7E";     // "#RRGGBB"
+
+    [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public DateTime CreatedAt { get; set; }
+}

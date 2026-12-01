@@ -128,6 +128,37 @@ public sealed class BookRepository(Supabase.Client client)
             .Delete();
     }
 
+    // ---------- Custom mood shelves ----------
+
+    public async Task<List<ShelfRow>> GetShelvesAsync()
+    {
+        var res = await client.From<ShelfRow>()
+            .Order("created_at", Ordering.Ascending)
+            .Get();
+        return res.Models;
+    }
+
+    public async Task<ShelfRow> InsertShelfAsync(ShelfRow row)
+    {
+        if (row.Id == Guid.Empty) row.Id = Guid.NewGuid();
+        var res = await client.From<ShelfRow>()
+            .Insert(row, new QueryOptions { Returning = QueryOptions.ReturnType.Representation });
+        return res.Model ?? row;
+    }
+
+    /// <summary>Renames/recolours the shelf and moves every book on it to the new name (one database step).</summary>
+    public Task UpdateShelfAsync(Guid id, string name, string color)
+        => client.Rpc("update_mood_shelf", new Dictionary<string, object>
+        {
+            ["shelf_id"] = id.ToString(),
+            ["new_name"] = name,
+            ["new_color"] = color
+        });
+
+    /// <summary>Deletes the shelf and takes it off every book (the books stay).</summary>
+    public Task DeleteShelfAsync(Guid id)
+        => client.Rpc("delete_mood_shelf", new Dictionary<string, object> { ["shelf_id"] = id.ToString() });
+        
     // ---------- Reading streak ----------
 
     /// <summary>Marks today as a reading day. Safe to call many times a day.</summary>

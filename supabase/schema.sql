@@ -180,3 +180,90 @@ $$;
 
 revoke execute on function public.delete_my_account() from public, anon;
 grant  execute on function public.delete_my_account() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 6. Custom mood shelves
+--    Each user can add their own shelves (name + colour) next to the
+--    built-in ones. Books keep shelf names in books.moods, so renaming or
+--    deleting a shelf also updates every book on it (in one step).
+-- ---------------------------------------------------------------------
+
+create table if not exists public.mood_shelves (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 1 and 24),
+  color       text not null check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  created_at  timestamptz not null default now()
+);
+
+-- no two shelves with the same name (ignoring upper/lower case) for one user
+create unique index if not exists mood_shelves_user_name_idx
+  on public.mood_shelves (user_id, lower(btrim(name)));
+
+alter table public.mood_shelves enable row level security;
+
+drop policy if exists "own mood shelves" on public.mood_shelves;
+create policy "own mood shelves" on public.mood_shelves
+  for all to authenticated
+  using      (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+grant select, insert, update, delete on public.mood_shelves to authenticated;
+revoke all on public.mood_shelves from anon;
+
+-- Rename and/or recolour a shelf, and move every book on it to the new name.
+create or replace function public.update_mood_shelf(shelf_id uuid, new_name text, new_color text)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  old_name text;
+begin
+  new_name := btrim(new_name);
+
+  select s.name into old_name
+  from public.mood_shelves s
+  where s.id = shelf_id and s.user_id = auth.uid();
+
+  if old_name is null then
+    raise exception 'Shelf not found';
+  end if;
+
+  update public.mood_shelves
+  set name = new_name, color = new_color
+  where id = shelf_id;
+
+  if old_name <> new_name then
+    update public.books
+    set moods = array_replace(moods, old_name, new_name)
+    where user_id = auth.uid() and old_name = any (moods);
+  end if;
+end $$;
+
+-- Delete a shelf and take it off every book (the books themselves stay).
+create or replace function public.delete_mood_shelf(shelf_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  old_name text;
+begin
+  delete from public.mood_shelves s
+  where s.id = shelf_id and s.user_id = auth.uid()
+  returning s.name into old_name;
+
+  if old_name is not null then
+    update public.books
+    set moods = array_remove(moods, old_name)
+    where user_id = auth.uid() and old_name = any (moods);
+  end if;
+end $$;
+
+revoke execute on function public.update_mood_shelf(uuid, text, text) from public, anon;
+revoke execute on function public.delete_mood_shelf(uuid) from public, anon;
+grant  execute on function public.update_mood_shelf(uuid, text, text) to authenticated;
+grant  execute on function public.delete_mood_shelf(uuid) to authenticated;

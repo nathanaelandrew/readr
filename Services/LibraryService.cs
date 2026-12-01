@@ -23,6 +23,8 @@ public class LibraryService
 
     private List<Book> _books = new();
     private HashSet<DateOnly> _readingDays = new();
+    private List<Mood> _customShelves = new();
+    private List<Mood> _shelves = Moods.BuiltIn.ToList();
     private Task? _loading;
     private Guid? _loadedFor;
 
@@ -75,7 +77,8 @@ public class LibraryService
             var booksTask = _repo.GetBooksAsync();
             var notesTask = _repo.GetNotesAsync();
             var daysTask = _repo.GetReadingDaysAsync(60);
-            await Task.WhenAll(booksTask, notesTask, daysTask);
+            var shelvesTask = LoadShelvesAsync();
+            await Task.WhenAll(booksTask, notesTask, daysTask, shelvesTask);
 
             var notesByBook = notesTask.Result
                 .GroupBy(n => n.BookId)
@@ -85,6 +88,7 @@ public class LibraryService
                 .Select(r => ToBook(r, notesByBook.GetValueOrDefault(r.Id) ?? new()))
                 .ToList();
             _readingDays = daysTask.Result.ToHashSet();
+            SetCustomShelves(shelvesTask.Result);
             _loadedFor = _auth.UserId;
             IsLoaded = true;
             Notify();
@@ -127,6 +131,7 @@ public class LibraryService
         _pendingRemovals.Clear();
         _books = new();
         _readingDays = new();
+        SetCustomShelves(new());
         _loading = null;
         _loadedFor = null;
         IsLoaded = false;
@@ -161,6 +166,116 @@ public class LibraryService
         if (book.FilePath is null) throw new LibraryException("This book has no file. Edit it to upload one.");
         try { return await _files.GetSignedUrlAsync(book.FilePath, seconds: 60 * 60 * 6); }
         catch (Exception ex) { throw new LibraryException("We couldn't fetch the file. Check your connection and try again.", ex); }
+    }
+    
+    // =====================================================================
+    // Mood shelves (the built-in ones plus the user's own)
+    // =====================================================================
+
+    /// <summary>Every shelf, built-in first, then the user's own in the order they were made.</summary>
+    public IReadOnlyList<Mood> Shelves => _shelves;
+
+    public Mood GetMood(string name) =>
+        _shelves.FirstOrDefault(m => m.Name == name) ?? Moods.Fallback(name);
+
+    /// <summary>A book's flower takes the colour of its first shelf, so the garden looks varied.</summary>
+    public FlowerPalette FlowerFor(Book book) =>
+        book.Moods.Count > 0 ? GetMood(book.Moods[0]).Flower : FlowerColors.Default;
+
+    /// <summary>Why a shelf name can't be used, or null if it's fine.</summary>
+    public string? CheckShelfName(string name, Mood? editing = null)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Give your shelf a name.";
+        if (name.Length > Moods.MaxNameLength) return $"Keep it under {Moods.MaxNameLength} characters.";
+        if (_shelves.Any(m => m != editing && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
+            return $"You already have a shelf called {name}.";
+        if (editing is null && _customShelves.Count >= Moods.MaxCustomShelves)
+            return $"You can have up to {Moods.MaxCustomShelves} of your own shelves.";
+        return null;
+    }
+
+    public async Task<Mood> CreateShelfAsync(string name, string color)
+    {
+        name = name.Trim();
+        color = ColorMath.Normalize(color);
+        if (CheckShelfName(name) is { } problem) throw new LibraryException(problem);
+
+        try
+        {
+            var row = await _repo.InsertShelfAsync(new ShelfRow { Id = Guid.NewGuid(), Name = name, Color = color });
+            var shelf = Mood.FromColor(row.Name, row.Color, row.Id);
+            SetCustomShelves(_customShelves.Append(shelf).ToList());
+            Notify();
+            return shelf;
+        }
+        catch (Exception ex) { throw ShelfError(ex, name); }
+    }
+
+    /// <summary>Renames and/or recolours one of the user's shelves. Books on it move to the new name.</summary>
+    public async Task<Mood> UpdateShelfAsync(Mood shelf, string name, string color)
+    {
+        if (shelf.Id is not Guid id) throw new LibraryException("The built-in shelves can't be changed.");
+        name = name.Trim();
+        color = ColorMath.Normalize(color);
+        if (CheckShelfName(name, shelf) is { } problem) throw new LibraryException(problem);
+
+        try { await _repo.UpdateShelfAsync(id, name, color); }
+        catch (Exception ex) { throw ShelfError(ex, name); }
+
+        var updated = Mood.FromColor(name, color, id);
+        SetCustomShelves(_customShelves.Select(m => m.Id == id ? updated : m).ToList());
+        if (shelf.Name != name)
+            foreach (var book in _books)
+            {
+                var i = book.Moods.IndexOf(shelf.Name);
+                if (i >= 0) book.Moods[i] = name;
+            }
+        Notify();
+        return updated;
+    }
+
+    /// <summary>Deletes one of the user's shelves. The books stay; they're just taken off it.</summary>
+    public async Task DeleteShelfAsync(Mood shelf)
+    {
+        if (shelf.Id is not Guid id) throw new LibraryException("The built-in shelves can't be deleted.");
+
+        try { await _repo.DeleteShelfAsync(id); }
+        catch (Exception ex) { throw ShelfError(ex, shelf.Name); }
+
+        SetCustomShelves(_customShelves.Where(m => m.Id != id).ToList());
+        foreach (var book in _books) book.Moods.Remove(shelf.Name);
+        Notify();
+    }
+
+    private async Task<List<Mood>> LoadShelvesAsync()
+    {
+        try
+        {
+            var rows = await _repo.GetShelvesAsync();
+            return rows.Select(r => Mood.FromColor(r.Name, r.Color, r.Id)).ToList();
+        }
+        catch (Exception ex)
+        {
+            // e.g. the mood_shelves table hasn't been created yet: the built-in shelves still work
+            Console.Error.WriteLine($"Custom shelves: {ex.Message}");
+            return new();
+        }
+    }
+
+    private void SetCustomShelves(List<Mood> custom)
+    {
+        _customShelves = custom;
+        _shelves = Moods.BuiltIn.Concat(custom).ToList();
+    }
+
+    private static LibraryException ShelfError(Exception ex, string name)
+    {
+        Console.Error.WriteLine(ex);
+        if (ex is LibraryException le) return le;
+        return ex.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("23505")
+            ? new LibraryException($"You already have a shelf called {name}.", ex)
+            : new LibraryException("We couldn't save your shelf. Check your connection and try again.", ex);
     }
 
     // =====================================================================

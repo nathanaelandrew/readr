@@ -137,11 +137,12 @@ else
                     <p class="text-xs text-muted">Tap to tag</p>
                 </div>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    @foreach (var mood in Moods.All)
+                    @foreach (var mood in Library.Shelves)
                     {
                         var m = mood;
                         <MoodChip Mood="m" Selected="b.Moods.Contains(m.Name)" OnClick="() => Library.ToggleMoodAsync(b, m.Name)" />
                     }
+                    <NewShelfChip OnClick="() => Ui.RequestNewShelf(shelf => _ = Library.ToggleMoodAsync(b, shelf.Name))" />
                 </div>
             </div>
 
