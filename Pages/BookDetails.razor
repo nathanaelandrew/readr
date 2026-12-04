@@ -90,15 +90,7 @@ else
                 {
                     <p class="mt-2 text-lg text-muted">by <span class="text-ink">@b.Author</span></p>
                 }
-                @if (LinkHost(b.Link) is { } host)
-                {
-                    <a href="@b.Link" target="_blank" rel="noopener noreferrer"
-                       class="mt-4 inline-flex items-center gap-2 rounded-full border border-sage-200 bg-white py-1.5 pr-3.5 pl-2 text-sm font-medium text-ink shadow-soft transition hover:border-sage-300">
-                        <span class="grid size-6 place-items-center rounded-full bg-sage-100 text-sage-700"><Icon Name="link" Class="size-3.5" /></span>
-                        @host
-                        <Icon Name="external" Class="size-3.5 text-muted" />
-                    </a>
-                }
+                <LinkPreview Url="@b.Link" />
             </div>
 
             @* stats *@
@@ -145,6 +137,26 @@ else
                     <NewShelfChip OnClick="() => Ui.RequestNewShelf(shelf => _ = Library.ToggleMoodAsync(b, shelf.Name))" />
                 </div>
             </div>
+
+            @* bookmarks: open the reader right at that page *@
+            @if (b.Bookmarks.Count > 0)
+            {
+                <div class="card p-5">
+                    <div class="flex items-center justify-between">
+                        <p class="eyebrow">Bookmarks</p>
+                        <p class="text-xs text-muted">Tap to open there</p>
+                    </div>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        @foreach (var mark in b.Bookmarks.OrderBy(x => int.TryParse(x.Position, out var page) ? page : -x.CreatedAt.Ticks))
+                        {
+                            <a href="@($"read/{b.Id}?at={Uri.EscapeDataString(mark.Position)}")"
+                               class="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-sm font-medium transition hover:border-peach-300 hover:text-peach-600">
+                                <Icon Name="bookmark" Filled="true" Class="size-3.5 text-peach-500" /> @mark.Label
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
 
             @* margin notes *@
             <div>
@@ -227,9 +239,6 @@ else
         Library.Delete(_book);
         Nav.NavigateTo(Nav.BaseUri);
     }
-
-    private static string? LinkHost(string? link) =>
-        Uri.TryCreate(link, UriKind.Absolute, out var uri) ? uri.Host.Replace("www.", "") : null;
 
     private static string SizeText(long bytes) =>
         bytes >= 1_048_576 ? $"{bytes / 1_048_576.0:0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB";

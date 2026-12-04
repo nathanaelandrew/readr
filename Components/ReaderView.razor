@@ -42,6 +42,8 @@
     [Parameter] public EventCallback<ReaderSelection> OnTextSelected { get; set; }
     /// <summary>EPUB only: percentages (and GoToAsync) work from this point on.</summary>
     [Parameter] public EventCallback OnLocationsReady { get; set; }
+    /// <summary>A reader shortcut key was pressed: "b", "n", "t" or "Escape".</summary>
+    [Parameter] public EventCallback<string> OnShortcut { get; set; }
 
     private enum State { Loading, Ready, Failed }
 
@@ -58,6 +60,8 @@
     public async Task NextAsync()  { if (_reader is not null) await _reader.InvokeVoidAsync("next"); }
     public async Task PrevAsync()  { if (_reader is not null) await _reader.InvokeVoidAsync("prev"); }
     public async Task GoToAsync(double value) { if (_reader is not null) await _reader.InvokeVoidAsync("goTo", value); }
+    /// <summary>Jumps to a saved spot: a PDF page number or an EPUB CFI (e.g. a bookmark).</summary>
+    public async Task GoToPositionAsync(string position) { if (_reader is not null) await _reader.InvokeVoidAsync("goToPosition", position); }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -131,6 +135,7 @@
     [JSInvokable("OnRelocated")]      public Task JsRelocated(ReaderLocation location) => OnRelocated.InvokeAsync(location);
     [JSInvokable("OnTextSelected")]   public Task JsTextSelected(ReaderSelection selection) => OnTextSelected.InvokeAsync(selection);
     [JSInvokable("OnLocationsReady")] public Task JsLocationsReady() => OnLocationsReady.InvokeAsync();
+    [JSInvokable("OnShortcut")]       public Task JsShortcut(string key) => OnShortcut.InvokeAsync(key);
 
     public async ValueTask DisposeAsync()
     {

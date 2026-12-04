@@ -1,0 +1,13 @@
+@* A website's icon in a rounded tile. If the icon can't load, it hides and the link symbol underneath shows. *@
+<span class="relative grid @Size shrink-0 place-items-center overflow-hidden rounded-xl bg-sage-100 text-sage-700">
+    <Icon Name="link" Class="size-4" />
+    <img src="@Info.IconUrl" alt="" loading="lazy" referrerpolicy="no-referrer"
+         class="absolute inset-0 m-auto size-[60%] rounded-md bg-sage-100 object-contain"
+         onerror="this.style.visibility='hidden'" />
+</span>
+
+@code {
+    [Parameter, EditorRequired] public LinkInfo Info { get; set; } = default!;
+    /// <summary>Tailwind size class, e.g. "size-11".</summary>
+    [Parameter] public string Size { get; set; } = "size-10";
+}

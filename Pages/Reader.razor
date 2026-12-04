@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject LibraryService Library
 @inject UiState Ui
+@inject IJSRuntime JS
 
 @if (_book is null)
 {
@@ -39,18 +40,19 @@ else
                     </p>
                 </div>
 
-                <button type="button" class="icon-btn @t.IconBtn @(IsBookmarked ? "text-peach-500!" : "")" aria-label="Bookmark this page"
+                <button type="button" class="icon-btn @t.IconBtn @(IsBookmarked ? "text-peach-500!" : "")"
+                        aria-label="@(IsBookmarked ? "Remove bookmark (B)" : "Bookmark this page (B)")" title="@(IsBookmarked ? "Remove bookmark (B)" : "Bookmark this page (B)")"
                         disabled="@(_location is null)" @onclick="ToggleBookmark">
                     <Icon Name="bookmark" Filled="IsBookmarked" />
                 </button>
-                <button type="button" class="icon-btn @t.IconBtn @(_showSettings ? t.IconBtnActive : "")" aria-label="Reading settings" @onclick="() => { _showSettings = !_showSettings; }">
+                <button type="button" class="icon-btn @t.IconBtn @(_showSettings ? t.IconBtnActive : "")" aria-label="Reading settings (T)" title="Reading settings (T)" @onclick="ToggleSettings">
                     <Icon Name="type" />
                 </button>
-                <button type="button" class="icon-btn relative @t.IconBtn @(_showNotes ? t.IconBtnActive : "")" aria-label="Margin notes" @onclick="() => { _showNotes = !_showNotes; _showSettings = false; }">
+                <button type="button" class="icon-btn relative @t.IconBtn @(_showNotes ? t.IconBtnActive : "")" aria-label="Notes and bookmarks (N)" title="Notes and bookmarks (N)" @onclick="ToggleDrawer">
                     <Icon Name="note" />
-                    @if (b.Notes.Count > 0)
+                    @if (b.Notes.Count + b.Bookmarks.Count > 0)
                     {
-                        <span class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-peach-500 text-[9px] font-bold text-white">@b.Notes.Count</span>
+                        <span class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-peach-500 text-[9px] font-bold text-white">@(b.Notes.Count + b.Bookmarks.Count)</span>
                     }
                 </button>
             </div>
@@ -61,11 +63,11 @@ else
                 <div class="absolute top-[calc(100%+0.5rem)] right-3 z-40 w-[18rem] animate-pop rounded-3xl border border-sage-200 bg-white p-5 text-ink shadow-lift sm:right-5">
                     <p class="eyebrow">@(b.Format == BookFormat.Pdf ? "Zoom" : "Text size")</p>
                     <div class="mt-2.5 flex items-center gap-3">
-                        <button type="button" class="icon-btn size-9 bg-sage-50" aria-label="Smaller text" @onclick="() => _fontSize = Math.Max(15, _fontSize - 1)"><span class="font-serif text-sm">A</span></button>
+                        <button type="button" class="icon-btn size-9 bg-sage-50" aria-label="Smaller text" @onclick="() => SetFontSize(_fontSize - 1)"><span class="font-serif text-sm">A</span></button>
                         <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-sage-100">
                             <div class="h-full rounded-full bg-sage-500 transition-all" style="width:@((_fontSize - 15) * 100 / 9)%"></div>
                         </div>
-                        <button type="button" class="icon-btn size-9 bg-sage-50" aria-label="Larger text" @onclick="() => _fontSize = Math.Min(24, _fontSize + 1)"><span class="font-serif text-xl">A</span></button>
+                        <button type="button" class="icon-btn size-9 bg-sage-50" aria-label="Larger text" @onclick="() => SetFontSize(_fontSize + 1)"><span class="font-serif text-xl">A</span></button>
                     </div>
 
                     <p class="eyebrow mt-5">Page color</p>
@@ -73,7 +75,7 @@ else
                         @foreach (var option in Themes)
                         {
                             var o = option;
-                            <button type="button" @onclick="() => _theme = o.Key"
+                            <button type="button" @onclick="() => SetTheme(o.Key)"
                                     class="flex flex-col items-center gap-1.5 rounded-2xl border p-2.5 text-xs font-medium transition
                                            @(_theme == o.Key ? "border-sage-500 ring-4 ring-sage-500/15" : "border-sage-200 hover:border-sage-300")">
                                 <span class="size-8 rounded-full border border-black/10" style="background:@o.Swatch"></span>
@@ -82,7 +84,11 @@ else
                         }
                     </div>
 
-                    <p class="mt-5 text-[11px] leading-relaxed text-muted">Tip: use ← → to turn pages. Select text to save it as a quote.</p>
+                    <p class="mt-5 text-[11px] leading-relaxed text-muted">
+                        Shortcuts: <kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> turn pages, <kbd class="kbd">B</kbd> bookmark,
+                        <kbd class="kbd">N</kbd> notes, <kbd class="kbd">T</kbd> this panel, <kbd class="kbd">Esc</kbd> close.
+                        Select text to save it as a quote. Your text size and page colour are remembered on this device.
+                    </p>
                 </div>
             }
         </header>
@@ -108,7 +114,8 @@ else
                                 FontScale="@FontScale"
                                 OnRelocated="HandleRelocated"
                                 OnTextSelected="HandleSelection"
-                                OnLocationsReady="() => _locationsReady = true" />
+                                OnLocationsReady="() => _locationsReady = true"
+                                OnShortcut="HandleShortcut" />
                 }
 
                 @* "Save as quote" bar after selecting text *@
@@ -127,26 +134,72 @@ else
                 }
             </main>
 
-            @* ---------- Margin-notes drawer ---------- *@
+            @* ---------- Notes + bookmarks drawer ---------- *@
             @if (_showNotes)
             {
                 <div class="fixed inset-0 z-40 animate-fade-in bg-ink/30 backdrop-blur-[2px] lg:hidden" @onclick="() => _showNotes = false"></div>
                 <aside class="fixed inset-x-0 bottom-0 z-50 flex max-h-[80dvh] animate-sheet-up flex-col rounded-t-[28px] bg-sage-50 text-ink shadow-2xl
                               lg:static lg:z-20 lg:max-h-none lg:w-[380px] lg:shrink-0 lg:animate-none lg:rounded-none lg:border-l lg:border-sage-200 lg:shadow-none">
                     <div class="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-sage-200 lg:hidden"></div>
-                    <div class="flex shrink-0 items-center justify-between px-5 pt-4 pb-3">
-                        <div>
-                            <h2 class="font-serif text-xl font-medium">Margin notes</h2>
-                            <p class="text-xs text-muted">@b.Notes.Count saved for this book</p>
+                    <div class="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3">
+                        <div class="segmented" role="tablist" aria-label="Show">
+                            <button type="button" role="tab" aria-selected="@(_drawerTab == DrawerTab.Notes ? "true" : "false")"
+                                    class="segmented-item @(_drawerTab == DrawerTab.Notes ? "segmented-item-active" : "")" @onclick="() => _drawerTab = DrawerTab.Notes">
+                                <Icon Name="note" Class="size-4" /> Notes <span class="text-xs opacity-70">@b.Notes.Count</span>
+                            </button>
+                            <button type="button" role="tab" aria-selected="@(_drawerTab == DrawerTab.Bookmarks ? "true" : "false")"
+                                    class="segmented-item @(_drawerTab == DrawerTab.Bookmarks ? "segmented-item-active" : "")" @onclick="() => _drawerTab = DrawerTab.Bookmarks">
+                                <Icon Name="bookmark" Class="size-4" /> Bookmarks <span class="text-xs opacity-70">@b.Bookmarks.Count</span>
+                            </button>
                         </div>
-                        <button type="button" class="icon-btn" aria-label="Close notes" @onclick="() => _showNotes = false"><Icon Name="x" /></button>
+                        <button type="button" class="icon-btn" aria-label="Close" @onclick="() => _showNotes = false"><Icon Name="x" /></button>
                     </div>
+
                     <div class="flex-1 space-y-4 overflow-y-auto px-5 pb-6">
-                        <NoteComposer Book="b" CurrentPage="@(b.HasPages ? (int?)b.CurrentPage : null)" />
-                        @foreach (var note in b.Notes)
+                        @if (_drawerTab == DrawerTab.Notes)
                         {
-                            var n = note;
-                            <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
+                            <NoteComposer Book="b" CurrentPage="@(b.HasPages ? (int?)b.CurrentPage : null)" />
+                            @foreach (var note in b.Notes)
+                            {
+                                var n = note;
+                                <NoteCard @key="n.Id" Note="n" OnDelete="() => Library.DeleteNote(b, n.Id)" />
+                            }
+                        }
+                        else if (b.Bookmarks.Count == 0)
+                        {
+                            <div class="rounded-3xl border border-dashed border-sage-300 px-6 py-10 text-center">
+                                <span class="mx-auto grid size-12 place-items-center rounded-full bg-white text-peach-500 shadow-soft">
+                                    <Icon Name="bookmark" Class="size-5" />
+                                </span>
+                                <p class="mt-3 font-serif text-lg">No bookmarks yet</p>
+                                <p class="mt-1 text-sm text-muted">Tap the bookmark at the top, or press <kbd class="kbd">B</kbd>, to keep a page you'll want again.</p>
+                            </div>
+                        }
+                        else
+                        {
+                            <ul class="space-y-2">
+                                @foreach (var mark in b.Bookmarks.OrderBy(x => SortKey(x)))
+                                {
+                                    var m = mark;
+                                    var here = m.Position == _location?.Position;
+                                    <li @key="m.Id" class="group flex items-center gap-2 rounded-2xl border bg-white p-1.5 pr-2 shadow-soft transition
+                                                           @(here ? "border-peach-300" : "border-sage-200 hover:border-sage-300")">
+                                        <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left" @onclick="() => JumpTo(m)">
+                                            <span class="grid size-9 shrink-0 place-items-center rounded-xl @(here ? "bg-peach-100 text-peach-600" : "bg-sage-100 text-sage-700")">
+                                                <Icon Name="bookmark" Filled="true" Class="size-4" />
+                                            </span>
+                                            <span class="min-w-0">
+                                                <span class="block truncate text-sm font-semibold">@m.Label</span>
+                                                <span class="block text-xs text-muted">@(here ? "You're here" : $"Saved {m.CreatedAt:MMM d}")</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="icon-btn size-8 shrink-0 transition hover:text-peach-600 sm:opacity-0 sm:group-hover:opacity-100"
+                                                aria-label="@($"Remove bookmark {m.Label}")" @onclick="() => Library.RemoveBookmarkAsync(b, m)">
+                                            <Icon Name="x" Class="size-4" />
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
                         }
                     </div>
                 </aside>
@@ -188,6 +241,12 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    /// <summary>Optional place to open at (a bookmark's position), e.g. read/{id}?at=42</summary>
+    [SupplyParameterFromQuery] public string? At { get; set; }
+
+    private const string FontSizeKey = "readr.reader.fontSize", ThemeKey = "readr.reader.theme";
+
+    private enum DrawerTab { Notes, Bookmarks }
 
     private Book? _book;
     private Guid _openedId;
@@ -201,12 +260,14 @@ else
     private int _fontSize = 19;
     private string _theme = "paper";
     private bool _showSettings, _showNotes;
-    private readonly HashSet<string> _bookmarks = new();
+    private DrawerTab _drawerTab = DrawerTab.Notes;
     private int _burst;
+    private DotNetObjectReference<Reader>? _self;
+    private int _hiddenWatchId;
 
     private bool IsPdf => _book?.Format == BookFormat.Pdf;
     private int FontScale => (int)Math.Round(_fontSize * 100 / 19.0);
-    private bool IsBookmarked => _location is not null && _bookmarks.Contains(_location.Position);
+    private bool IsBookmarked => _book is not null && Library.BookmarkAt(_book, _location?.Position) is not null;
 
     // PDF: the slider is the page number. EPUB: it's the percentage (available once the book is measured).
     private int CurrentPage => _location?.Page ?? Math.Max(1, _book?.CurrentPage ?? 1);
@@ -244,7 +305,22 @@ else
 
     private ReaderTheme Theme => Themes.First(x => x.Key == _theme);
 
-    protected override void OnInitialized() => Library.Changed += Refresh;
+    protected override void OnInitialized()
+    {
+        Library.Changed += Refresh;
+
+        // Text size and page colour are remembered on this device
+        if (int.TryParse(Load(FontSizeKey), out var size)) _fontSize = Math.Clamp(size, 15, 24);
+        if (Load(ThemeKey) is { } theme && Themes.Any(x => x.Key == theme)) _theme = theme;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { _hiddenWatchId = await JS.InvokeAsync<int>("readrPage.onHidden", _self); }
+        catch (JSException) { /* readr.js not loaded */ }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -256,10 +332,9 @@ else
         _location = null;
         _selection = null;
         _locationsReady = false;
-        _bookmarks.Clear();
         if (_book is null) return;
 
-        _startPosition = _book.Position;
+        _startPosition = string.IsNullOrWhiteSpace(At) ? _book.Position : At;
         try
         {
             _fileUrl = await Library.GetFileUrlAsync(_book);
@@ -331,14 +406,86 @@ else
         _slideValue = null;
     }
 
-    private void ToggleBookmark()
+    private async Task ToggleBookmark()
     {
-        if (_location is null) return;
-        if (!_bookmarks.Remove(_location.Position))
+        if (_book is null || _location is null) return;
+        var label = IsPdf
+            ? $"Page {CurrentPage}"
+            : _location.Percent is double pct ? $"{Math.Round(pct)}% through" : "Bookmark";
+
+        await Library.ToggleBookmarkAsync(_book, _location.Position, label);   // shows its own toast
+    }
+
+    private async Task JumpTo(Bookmark mark)
+    {
+        if (_reader is null) return;
+        if (!IsWideScreen()) _showNotes = false;   // on phones the drawer covers the page
+        await _reader.GoToPositionAsync(mark.Position);
+    }
+
+    // PDF bookmarks in page order; EPUB ones newest first (CFIs don't sort nicely)
+    private static double SortKey(Bookmark m) =>
+        int.TryParse(m.Position, out var page) ? page : -m.CreatedAt.Ticks;
+
+    private void ToggleSettings()
+    {
+        _showSettings = !_showSettings;
+    }
+
+    private void ToggleDrawer()
+    {
+        _showNotes = !_showNotes;
+        _showSettings = false;
+    }
+
+    private async Task HandleShortcut(string key)
+    {
+        switch (key)
         {
-            _bookmarks.Add(_location.Position);
-            Ui.ShowToast(IsPdf ? $"Page {CurrentPage} bookmarked" : "Page bookmarked", "bookmark");
+            case "b": await ToggleBookmark(); break;
+            case "n": ToggleDrawer(); break;
+            case "t": ToggleSettings(); break;
+            case "Escape":
+                if (_selection is not null) _selection = null;
+                else if (_showSettings) _showSettings = false;
+                else _showNotes = false;
+                break;
         }
+    }
+
+    private void SetFontSize(int size)
+    {
+        _fontSize = Math.Clamp(size, 15, 24);
+        Save(FontSizeKey, _fontSize.ToString());
+    }
+
+    private void SetTheme(string key)
+    {
+        _theme = key;
+        Save(ThemeKey, key);
+    }
+
+    /// <summary>The tab was hidden or closed: save your place now instead of in a moment.</summary>
+    [JSInvokable]
+    public Task OnPageHidden() => _book is null ? Task.CompletedTask : Library.FlushProgressAsync(_book);
+
+    // Wide screens show the drawer beside the page (lg = 1024px), so it can stay open while jumping
+    private bool IsWideScreen()
+    {
+        try { return ((IJSInProcessRuntime)JS).Invoke<bool>("readrPage.isWide"); }
+        catch { return false; }
+    }
+
+    private string? Load(string key)
+    {
+        try { return ((IJSInProcessRuntime)JS).Invoke<string?>("localStorage.getItem", key); }
+        catch { return null; }
+    }
+
+    private void Save(string key, string value)
+    {
+        try { ((IJSInProcessRuntime)JS).InvokeVoid("localStorage.setItem", key, value); }
+        catch { /* private mode: the setting just isn't remembered */ }
     }
 
     private void Refresh() => InvokeAsync(StateHasChanged);
@@ -346,6 +493,11 @@ else
     public async ValueTask DisposeAsync()
     {
         Library.Changed -= Refresh;
+        if (_hiddenWatchId != 0)
+        {
+            try { await JS.InvokeVoidAsync("readrPage.stop", _hiddenWatchId); } catch { }
+        }
+        _self?.Dispose();
         if (_book is not null) await Library.FlushProgressAsync(_book);   // save where you stopped
     }
 }

@@ -1,0 +1,48 @@
+@* A book link shown as a small card: the site's icon and name, what kind of page it is, and the address.
+   Compact = one line, for under the link field in the book form. *@
+
+@if (Info is { } info)
+{
+    if (Compact)
+    {
+        <div class="mt-2 flex items-center gap-2.5 rounded-2xl bg-sage-50 px-3 py-2 text-sm animate-fade-in">
+            <SiteIcon Info="info" Size="size-6" />
+            <span class="min-w-0 flex-1 truncate">
+                <span class="font-semibold text-ink">@info.SiteName</span>
+                <span class="text-muted"> · @info.Kind</span>
+            </span>
+            <Icon Name="check" Class="size-4 shrink-0 text-sage-600" />
+        </div>
+    }
+    else
+    {
+        <a href="@info.Url" target="_blank" rel="noopener noreferrer"
+           class="group mt-4 flex max-w-md items-center gap-3 rounded-2xl border border-sage-200 bg-white p-2.5 pr-4 shadow-soft transition hover:-translate-y-0.5 hover:border-sage-300 hover:shadow-lift">
+            <SiteIcon Info="info" Size="size-11" />
+            <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-2">
+                    <span class="truncate font-semibold text-ink">@info.SiteName</span>
+                    <span class="shrink-0 rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-sage-700 uppercase">@info.Kind</span>
+                </span>
+                <span class="block truncate text-xs text-muted">@Pretty(info)</span>
+            </span>
+            <Icon Name="external" Class="size-4 shrink-0 text-muted transition group-hover:text-ink" />
+        </a>
+    }
+}
+
+@code {
+    /// <summary>The link as saved on the book (or as typed into the form).</summary>
+    [Parameter] public string? Url { get; set; }
+    [Parameter] public bool Compact { get; set; }
+
+    private LinkInfo? Info => LinkInfo.From(Url);
+
+    // goodreads.com/book/show/123-the-hobbit (no https://, no query string)
+    private static string Pretty(LinkInfo info)
+    {
+        var uri = new Uri(info.Url);
+        var path = uri.AbsolutePath.TrimEnd('/');
+        return path.Length > 1 ? info.Host + Uri.UnescapeDataString(path) : info.Host;
+    }
+}

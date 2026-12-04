@@ -1,0 +1,98 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject UiState Ui
+@inject NavigationManager Nav
+
+@* App-wide keyboard shortcuts (the keys are caught in wwwroot/js/readr.js) and the "?" help sheet.
+   Lives once in MainLayout. The reader page has its own keys. *@
+
+<Modal Show="_open" OnClose="() => _open = false" MaxWidth="sm:max-w-lg" Title="Keyboard shortcuts" Subtitle="Work faster on a computer.">
+    <ChildContent>
+        <div class="grid gap-6 sm:grid-cols-2">
+            @foreach (var (group, keys) in Groups)
+            {
+                <div>
+                    <p class="eyebrow">@group</p>
+                    <dl class="mt-2.5 space-y-2">
+                        @foreach (var (key, what) in keys)
+                        {
+                            <div class="flex items-center justify-between gap-3 text-sm">
+                                <dt class="text-ink">@what</dt>
+                                <dd class="flex shrink-0 gap-1">
+                                    @foreach (var k in key.Split(' '))
+                                    {
+                                        <kbd class="kbd">@k</kbd>
+                                    }
+                                </dd>
+                            </div>
+                        }
+                    </dl>
+                </div>
+            }
+        </div>
+    </ChildContent>
+</Modal>
+
+@code {
+    private bool _open;
+    private DotNetObjectReference<ShortcutHost>? _self;
+
+    private static readonly (string Group, (string Key, string What)[] Keys)[] Groups =
+    {
+        ("Anywhere", new[]
+        {
+            ("/", "Search your library"),
+            ("N", "Plant a book"),
+            ("L", "Library"),
+            ("G", "Reading garden"),
+            ("M", "Margin notes"),
+            ("A", "Account"),
+            ("?", "Show this list"),
+        }),
+        ("While reading", new[]
+        {
+            ("← →", "Turn the page"),
+            ("B", "Bookmark this page"),
+            ("N", "Notes and bookmarks"),
+            ("T", "Text size and page colour"),
+            ("Esc", "Close a panel"),
+        }),
+    };
+
+    protected override void OnInitialized() => Ui.ShortcutsRequested += Open;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("readrShortcuts.register", _self); }
+        catch (JSException) { /* readr.js not loaded */ }
+    }
+
+    [JSInvokable]
+    public void OnShortcut(string key)
+    {
+        switch (key)
+        {
+            case "n": Ui.RequestAddBook(); break;
+            case "l": Nav.NavigateTo(""); break;
+            case "g": Nav.NavigateTo("garden"); break;
+            case "m": Nav.NavigateTo("notes"); break;
+            case "a": Nav.NavigateTo("account"); break;
+            case "?": Open(); break;
+        }
+    }
+
+    private void Open()
+    {
+        _open = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Ui.ShortcutsRequested -= Open;
+        try { ((IJSInProcessRuntime)JS).InvokeVoid("readrShortcuts.unregister"); } catch { }
+        _self?.Dispose();
+    }
+}

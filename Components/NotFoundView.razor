@@ -1,0 +1,42 @@
+@* The 404 page: a drooping little plant in a pot and a way back. *@
+
+<div class="mx-auto flex max-w-lg flex-col items-center py-10 text-center sm:py-16">
+    <div class="relative w-full max-w-[19rem]">
+        <p aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-2 font-serif text-[7.5rem] leading-none font-semibold tracking-tight text-sage-200 select-none sm:text-[9rem]">404</p>
+
+        <svg viewBox="0 0 240 200" class="relative mx-auto mt-10 w-56 sm:w-64" aria-hidden="true">
+            <ellipse cx="120" cy="186" rx="62" ry="7" fill="#2F3E30" opacity="0.08" />
+
+            @* drooping stem and leaves *@
+            <g class="wilt">
+                <path d="M120 128 C120 96 126 74 146 64 C160 57 170 66 168 80" stroke="#7A9E7E" stroke-width="4" fill="none" stroke-linecap="round" />
+                <path d="M124 102 C110 96 98 98 90 108 C102 114 116 112 124 102 Z" fill="#97B59A" />
+                <path d="M136 72 C140 60 150 54 160 56 C158 66 148 72 136 72 Z" fill="#B9CCB8" />
+                @* the flower head, hanging down *@
+                <g transform="translate(168 84) rotate(160)">
+                    <ellipse cx="0" cy="-9" rx="5" ry="8" fill="#EBB89D" />
+                    <ellipse cx="-7" cy="-5" rx="5" ry="7" fill="#D98F6B" transform="rotate(-35 -7 -5)" />
+                    <ellipse cx="7" cy="-5" rx="5" ry="7" fill="#D98F6B" transform="rotate(35 7 -5)" />
+                    <circle cx="0" cy="0" r="4" fill="#B86F4F" />
+                </g>
+            </g>
+
+            @* a fallen petal *@
+            <ellipse cx="186" cy="182" rx="6" ry="3" fill="#EBB89D" transform="rotate(-18 186 182)" />
+
+            @* pot *@
+            <path d="M78 128 H162 L152 184 H88 Z" fill="#C4764F" />
+            <rect x="72" y="120" width="96" height="16" rx="5" fill="#D98F6B" />
+            <ellipse cx="120" cy="122" rx="40" ry="4" fill="#6F4F36" opacity="0.55" />
+            <path d="M90 146 H150" stroke="#B86F4F" stroke-width="2" opacity="0.5" stroke-linecap="round" />
+        </svg>
+    </div>
+
+    <h1 class="mt-6 font-serif text-3xl font-medium tracking-tight sm:text-[2.6rem]">This page didn't take root</h1>
+    <p class="mt-3 max-w-sm text-muted">The link may be old, or the book may have been removed. Your garden is fine, though.</p>
+
+    <div class="mt-7 flex flex-wrap justify-center gap-2">
+        <a href="" class="btn btn-primary"><Icon Name="library" Class="size-4.5" /> Back to library</a>
+        <a href="garden" class="btn btn-ghost"><Icon Name="sprout" Class="size-4.5" /> Reading garden</a>
+    </div>
+</div>

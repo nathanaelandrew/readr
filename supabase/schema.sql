@@ -267,3 +267,36 @@ revoke execute on function public.update_mood_shelf(uuid, text, text) from publi
 revoke execute on function public.delete_mood_shelf(uuid) from public, anon;
 grant  execute on function public.update_mood_shelf(uuid, text, text) to authenticated;
 grant  execute on function public.delete_mood_shelf(uuid) to authenticated;
+-- ---------------------------------------------------------------------
+-- 7. Bookmarks
+--    Pages you bookmark in the reader. PDF: the page number,
+--    EPUB: the exact spot (CFI). Removed with their book.
+-- ---------------------------------------------------------------------
+
+create table if not exists public.bookmarks (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  book_id     uuid not null references public.books (id) on delete cascade,
+  position    text not null check (char_length(position) between 1 and 2000),
+  label       text check (char_length(label) <= 100),       -- what to show, e.g. "Page 42" or "37% through"
+  created_at  timestamptz not null default now(),
+  unique (book_id, position)
+);
+
+create index if not exists bookmarks_book_idx on public.bookmarks (book_id, created_at desc);
+create index if not exists bookmarks_user_idx on public.bookmarks (user_id);
+
+alter table public.bookmarks enable row level security;
+
+drop policy if exists "own bookmarks" on public.bookmarks;
+create policy "own bookmarks" on public.bookmarks
+  for all to authenticated
+  using      (user_id = (select auth.uid()))
+  with check (
+    user_id = (select auth.uid())
+    -- only on one of your own books
+    and exists (select 1 from public.books b where b.id = book_id and b.user_id = (select auth.uid()))
+  );
+
+grant select, insert, update, delete on public.bookmarks to authenticated;
+revoke all on public.bookmarks from anon;

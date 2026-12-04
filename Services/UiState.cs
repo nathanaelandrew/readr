@@ -16,6 +16,7 @@ public class UiState
     public event Action? AddBookRequested;
     public event Action? ToastChanged;
     public event Action<ShelfEditorRequest>? ShelfEditorRequested;
+    public event Action? ShortcutsRequested;
 
     /// <summary>The toast on screen right now, or null.</summary>
     public ToastMessage? Toast { get; private set; }
@@ -24,6 +25,9 @@ public class UiState
     private int _nextId;
 
     public void RequestAddBook() => AddBookRequested?.Invoke();
+
+    /// <summary>Opens the keyboard shortcuts sheet.</summary>
+    public void ShowShortcuts() => ShortcutsRequested?.Invoke();
 
     /// <param name="onCreated">Called with the new shelf, e.g. to put the current book on it.</param>
     public void RequestNewShelf(Action<Mood>? onCreated = null)

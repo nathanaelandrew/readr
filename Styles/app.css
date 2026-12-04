@@ -376,3 +376,24 @@
     .skeleton { animation: none; }
     .toast-timer { display: none; }
   }
+/* ============================================================
+   Keyboard keys, e.g. <kbd class="kbd">B</kbd>
+   ============================================================ */
+
+@layer components {
+  .kbd {
+    display: inline-grid; place-items: center;
+    min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem;
+    border: 1px solid var(--color-sage-200); border-bottom-width: 2px; border-radius: 0.45rem;
+    background: #FFFFFF; color: var(--color-ink);
+    font-family: var(--font-sans); font-size: 11px; font-weight: 600; line-height: 1;
+  }
+}
+
+/* ============================================================
+   404 page (Components/NotFoundView.razor): the plant droops a little
+   ============================================================ */
+
+.wilt { transform-box: view-box; transform-origin: 120px 128px; animation: wilt 4s ease-in-out infinite; }
+@keyframes wilt { 0%, 100% { rotate: 0deg; } 50% { rotate: 3deg; } }
+@media (prefers-reduced-motion: reduce) { .wilt { animation: none; } }

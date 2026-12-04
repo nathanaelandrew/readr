@@ -126,3 +126,24 @@ public class ShelfRow : BaseModel
     [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)]
     public DateTime CreatedAt { get; set; }
 }
+[Table("bookmarks")]
+public class BookmarkRow : BaseModel
+{
+    [PrimaryKey("id", true)]
+    public Guid Id { get; set; }
+
+    [Column("user_id", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public Guid UserId { get; set; }
+
+    [Column("book_id")]
+    public Guid BookId { get; set; }
+
+    [Column("position")]
+    public string Position { get; set; } = "";       // PDF page number or EPUB CFI
+
+    [Column("label")]
+    public string? Label { get; set; }
+
+    [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public DateTime CreatedAt { get; set; }
+}

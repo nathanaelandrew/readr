@@ -159,6 +159,29 @@ public sealed class BookRepository(Supabase.Client client)
     public Task DeleteShelfAsync(Guid id)
         => client.Rpc("delete_mood_shelf", new Dictionary<string, object> { ["shelf_id"] = id.ToString() });
         
+    // ---------- Bookmarks ----------
+
+    public async Task<List<BookmarkRow>> GetBookmarksAsync()
+    {
+        var res = await client.From<BookmarkRow>()
+            .Order("created_at", Ordering.Descending)
+            .Get();
+        return res.Models;
+    }
+
+    public async Task AddBookmarkAsync(BookmarkRow row)
+    {
+        if (row.Id == Guid.Empty) row.Id = Guid.NewGuid();
+        await client.From<BookmarkRow>().Insert(row);
+    }
+
+    public async Task DeleteBookmarkAsync(Guid id)
+    {
+        await client.From<BookmarkRow>()
+            .Filter("id", Operator.Equals, id.ToString())
+            .Delete();
+    }
+
     // ---------- Reading streak ----------
 
     /// <summary>Marks today as a reading day. Safe to call many times a day.</summary>

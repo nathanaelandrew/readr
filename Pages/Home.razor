@@ -82,8 +82,9 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div class="relative flex-1">
             <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted"><Icon Name="search" Class="size-4.5" /></span>
-            <input type="search" class="input rounded-full! bg-white pl-11 shadow-soft" placeholder="Search by title or author"
+            <input type="search" data-search class="input rounded-full! bg-white pl-11 shadow-soft" placeholder="Search by title or author"
                    @bind="_query" @bind:event="oninput" aria-label="Search books" />
+            <kbd class="kbd pointer-events-none absolute inset-y-0 right-4 my-auto hidden h-fit lg:block" aria-hidden="true">/</kbd>
         </div>
 
         <div class="flex items-center gap-2">

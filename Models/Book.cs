@@ -41,6 +41,7 @@ public class Book
 
     public List<string> Moods { get; set; } = new();
     public List<MarginNote> Notes { get; set; } = new();
+    public List<Bookmark> Bookmarks { get; set; } = new();
 
     public DateTime AddedAt { get; set; } = DateTime.Now;
     public DateTime? LastReadAt { get; set; }
@@ -73,6 +74,17 @@ public class Book
         GrowthStage.Bloom => "Finished",
         _ => "Reading"
     };
+}
+
+/// <summary>A page saved with the bookmark button in the reader.</summary>
+public class Bookmark
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>PDF: the page number. EPUB: the exact spot (CFI).</summary>
+    public string Position { get; set; } = "";
+    /// <summary>What to show, e.g. "Page 42" or "37% through".</summary>
+    public string Label { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
 
 public class MarginNote

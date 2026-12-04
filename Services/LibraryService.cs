@@ -78,7 +78,8 @@ public class LibraryService
             var notesTask = _repo.GetNotesAsync();
             var daysTask = _repo.GetReadingDaysAsync(60);
             var shelvesTask = LoadShelvesAsync();
-            await Task.WhenAll(booksTask, notesTask, daysTask, shelvesTask);
+            var bookmarksTask = LoadBookmarksAsync();
+            await Task.WhenAll(booksTask, notesTask, daysTask, shelvesTask, bookmarksTask);
 
             var notesByBook = notesTask.Result
                 .GroupBy(n => n.BookId)
@@ -87,6 +88,9 @@ public class LibraryService
             _books = booksTask.Result
                 .Select(r => ToBook(r, notesByBook.GetValueOrDefault(r.Id) ?? new()))
                 .ToList();
+            foreach (var group in bookmarksTask.Result.GroupBy(r => r.BookId))
+                if (_books.FirstOrDefault(b => b.Id == group.Key) is { } owner)
+                    owner.Bookmarks = group.Select(ToBookmark).ToList();
             _readingDays = daysTask.Result.ToHashSet();
             SetCustomShelves(shelvesTask.Result);
             _loadedFor = _auth.UserId;
@@ -582,6 +586,70 @@ public class LibraryService
             commit: () => _repo.DeleteNoteAsync(noteId),
             failMessage: "Couldn't delete the note, so it's back");
     }
+
+    // =====================================================================
+    // Bookmarks
+    // =====================================================================
+
+    public Bookmark? BookmarkAt(Book book, string? position) =>
+        position is null ? null : book.Bookmarks.FirstOrDefault(m => m.Position == position);
+
+    /// <summary>Bookmarks the spot, or removes the bookmark if it's already there.</summary>
+    public async Task ToggleBookmarkAsync(Book book, string position, string label)
+    {
+        if (BookmarkAt(book, position) is { } existing)
+        {
+            await RemoveBookmarkAsync(book, existing);
+            return;
+        }
+
+        var mark = new Bookmark { Position = position, Label = label, CreatedAt = DateTime.Now };
+        book.Bookmarks.Insert(0, mark);
+        Notify();
+
+        var saved = await SaveOrUndo(() => _repo.AddBookmarkAsync(new BookmarkRow
+            {
+                Id = mark.Id,
+                BookId = book.Id,
+                Position = position,
+                Label = label.Length > 100 ? label[..100] : label
+            }),
+            undo: () => book.Bookmarks.Remove(mark),
+            "Couldn't save the bookmark");
+        if (saved) _ui.ShowToast($"{label} bookmarked", "bookmark");
+    }
+
+    public async Task RemoveBookmarkAsync(Book book, Bookmark mark)
+    {
+        var index = book.Bookmarks.IndexOf(mark);
+        if (index < 0) return;
+        book.Bookmarks.RemoveAt(index);
+        Notify();
+
+        var saved = await SaveOrUndo(() => _repo.DeleteBookmarkAsync(mark.Id),
+                                     undo: () => book.Bookmarks.Insert(Math.Min(index, book.Bookmarks.Count), mark),
+                                     "Couldn't remove the bookmark");
+        if (saved) _ui.ShowToast("Bookmark removed", "bookmark");
+    }
+
+    private async Task<List<BookmarkRow>> LoadBookmarksAsync()
+    {
+        try { return await _repo.GetBookmarksAsync(); }
+        catch (Exception ex)
+        {
+            // e.g. the bookmarks table hasn't been created yet: everything else still works
+            Console.Error.WriteLine($"Bookmarks: {ex.Message}");
+            return new();
+        }
+    }
+
+    private static Bookmark ToBookmark(BookmarkRow r) => new()
+    {
+        Id = r.Id,
+        Position = r.Position,
+        Label = string.IsNullOrWhiteSpace(r.Label) ? "Bookmark" : r.Label,
+        CreatedAt = r.CreatedAt.ToLocalTime()
+    };
 
     // =====================================================================
     // Reading streak

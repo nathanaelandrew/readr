@@ -92,6 +92,7 @@
                         <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted"><Icon Name="link" Class="size-4" /></span>
                         <input id="book-link" class="input pl-11" type="url" inputmode="url" placeholder="Goodreads, Google Books or a store page" @bind="_link" @bind:event="oninput" />
                     </div>
+                    <LinkPreview Url="@_link" Compact="true" />
                 </div>
 
                 <div>

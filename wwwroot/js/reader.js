@@ -200,9 +200,10 @@ async function firstImageCover(book) {
  *   OnRelocated({ position, percent, page, totalPages, label })  whenever the page changes
  *   OnTextSelected({ text, position, label })                 when the reader selects text
  *   OnLocationsReady()                                         EPUB only: % positions are available
+ *   OnShortcut(key)                                            b, n, t or Escape pressed (also inside an EPUB page)
  *
  * @param options { type, url, position, theme, fontScale }
- * @returns an object with next(), prev(), goTo(value), setAppearance(theme, fontScale), destroy()
+ * @returns an object with next(), prev(), goTo(value), goToPosition(position), setAppearance(theme, fontScale), destroy()
  */
 export async function openReader(host, dotnet, options) {
   host.innerHTML = "";
@@ -310,7 +311,7 @@ async function openPdf(host, dotnet, buffer, options) {
   }, 10);
   textLayer.addEventListener("pointerup", onPointerUp);
 
-  const onKey = (e) => keyNav(e, () => show(current + 1), () => show(current - 1));
+  const onKey = (e) => keyNav(e, () => show(current + 1), () => show(current - 1), dotnet);
   document.addEventListener("keydown", onKey);
 
   let resizeTimer;
@@ -326,6 +327,7 @@ async function openPdf(host, dotnet, buffer, options) {
     next: () => show(current + 1),
     prev: () => show(current - 1),
     goTo: (value) => show(Math.round(value)),             // PDF: page number
+    goToPosition: (position) => show(parseInt(position, 10) || 1),
     setAppearance: async (newTheme, fontScale) => {
       theme = newTheme ?? theme;
       zoom = (fontScale ?? zoom * 100) / 100;
@@ -407,7 +409,7 @@ async function openEpub(host, dotnet, buffer, options) {
     if (text) dotnet.invokeMethodAsync("OnTextSelected", { text, position: cfiRange, label: pct != null ? `${pct}%` : "" });
   });
 
-  const onKey = (e) => keyNav(e, () => rendition.next(), () => rendition.prev());
+  const onKey = (e) => keyNav(e, () => rendition.next(), () => rendition.prev(), dotnet);
   document.addEventListener("keydown", onKey);
   rendition.on("keydown", onKey);             // key presses inside the book's iframe
 
@@ -439,6 +441,9 @@ async function openEpub(host, dotnet, buffer, options) {
       const cfi = book.locations.cfiFromPercentage(Math.min(Math.max(value, 0), 100) / 100);
       await rendition.display(cfi);
     },
+    goToPosition: async (cfi) => {              // EPUB: an exact spot, e.g. a bookmark
+      try { await rendition.display(cfi); } catch { }
+    },
     setAppearance: (newTheme, newFontScale) => {
       theme = newTheme ?? theme;
       fontScale = newFontScale ?? fontScale;
@@ -454,10 +459,19 @@ async function openEpub(host, dotnet, buffer, options) {
   };
 }
 
-// ← → and PageUp/PageDown turn pages, unless you're typing in a field
-function keyNav(e, next, prev) {
+// ← → and PageUp/PageDown turn pages; b, n, t and Esc are passed to the reader page.
+// Ignored while typing in a field or when Ctrl/Cmd/Alt is held (so browser shortcuts still work).
+const READER_SHORTCUTS = ["b", "n", "t", "Escape"];
+
+function keyNav(e, next, prev, dotnet) {
   const tag = (e.target?.tagName ?? "").toLowerCase();
-  if (tag === "input" || tag === "textarea" || e.target?.isContentEditable) return;
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
   if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault?.(); next(); }
   else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault?.(); prev(); }
+  else if (READER_SHORTCUTS.includes(e.key)) {
+    e.preventDefault?.();
+    dotnet.invokeMethodAsync("OnShortcut", e.key).catch(() => {});
+  }
 }

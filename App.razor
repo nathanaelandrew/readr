@@ -6,9 +6,7 @@
     <NotFound>
         <PageTitle>Not found · Readr</PageTitle>
         <LayoutView Layout="@typeof(MainLayout)">
-            <EmptyState IconName="sprout" Title="Nothing growing here" Message="This page doesn't exist. Let's head back to your library.">
-                <a href="" class="btn btn-primary">Back to library</a>
-            </EmptyState>
+            <NotFoundView />
         </LayoutView>
     </NotFound>
 </Router>

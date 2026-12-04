@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject AuthService Auth
+@inject UiState Ui
 
 @* Who's signed in, a link to Account settings, and "Sign out". Compact = just the avatar (mobile top bar). *@
 
@@ -41,6 +42,11 @@
                @onclick="() => _open = false">
                 <Icon Name="user" Class="size-4 text-muted" /> Account settings
             </a>
+            <button type="button" role="menuitem" class="hidden w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-sage-100 lg:flex"
+                    @onclick="OpenShortcuts">
+                <Icon Name="keyboard" Class="size-4 text-muted" /> Keyboard shortcuts
+                <kbd class="kbd ml-auto">?</kbd>
+            </button>
             <button type="button" role="menuitem" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-sage-100"
                     @onclick="SignOutAsync">
                 <Icon Name="log-out" Class="size-4 text-muted" /> Sign out
@@ -58,6 +64,12 @@
     protected override void OnInitialized() => Auth.Changed += Refresh;   // name changes show right away
 
     private void Toggle() => _open = !_open;
+
+    private void OpenShortcuts()
+    {
+        _open = false;
+        Ui.ShowShortcuts();
+    }
 
     private async Task SignOutAsync()
     {
