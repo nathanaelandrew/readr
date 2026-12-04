@@ -1,0 +1,36 @@
+# Builds the app and runs the tests on every push and pull request.
+# The green check (or red cross) shows next to each commit on GitHub.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Node (for Tailwind)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Tailwind
+        run: npm ci
+
+      - name: Build the app
+        run: dotnet build Readr.csproj --configuration Release
+
+      - name: Run the tests
+        run: dotnet test tests/Readr.Tests/Readr.Tests.csproj --configuration Release --logger "console;verbosity=normal"
