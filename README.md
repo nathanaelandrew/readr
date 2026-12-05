@@ -12,7 +12,7 @@
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-38BDF8)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres_·_Auth_·_Storage-3ECF8E)
 
-<!-- After deploying: [**Open the live app →**](https://readr.pages.dev) -->
+[**Open the live app →**](https://readr-ehv.pages.dev)
 
 </div>
 
